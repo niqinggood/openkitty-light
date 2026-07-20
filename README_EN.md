@@ -17,7 +17,7 @@
   <img alt="Single Agent" src="https://img.shields.io/badge/Agent-single-0F766E">
   <img alt="4 safe tools" src="https://img.shields.io/badge/tools-4%20safe-14B8A6">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111827"></a>
-  <a href="https://github.com/openkitty-project/openkitty-light/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/openkitty-project/openkitty-light/ci.yml?label=CI"></a>
+  <a href="https://github.com/niqinggood/openkitty-light/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/niqinggood/openkitty-light/ci.yml?label=CI"></a>
 </p>
 
 ---
@@ -60,7 +60,7 @@ The project is currently around 3,000 lines of Go. The default demo mode needs n
 Go 1.23 or newer is required.
 
 ```bash
-git clone https://github.com/openkitty-project/openkitty-light.git
+git clone https://github.com/niqinggood/openkitty-light.git
 cd openkitty-light
 go run ./cmd/openkitty-light
 ```

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
-	"github.com/openkitty-project/openkitty-light/internal/provider"
+	"github.com/niqinggood/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/provider"
 )
 
 func TestWebUIContainsBilingualControls(t *testing.T) {

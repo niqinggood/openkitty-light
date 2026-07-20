@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/agent"
 )
 
 // DemoModel is a deterministic bilingual teaching aid. It follows the same

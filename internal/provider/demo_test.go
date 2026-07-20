@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/agent"
 )
 
 func demoSpecs(names ...string) []agent.ToolSpec {

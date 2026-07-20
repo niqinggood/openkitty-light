@@ -8,7 +8,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/agent"
 )
 
 type DateTime struct {

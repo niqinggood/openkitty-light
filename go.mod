@@ -1,4 +1,4 @@
-module github.com/openkitty-project/openkitty-light
+module github.com/niqinggood/openkitty-light
 
 go 1.23.0
 

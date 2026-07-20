@@ -14,13 +14,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
-	"github.com/openkitty-project/openkitty-light/internal/channel"
-	"github.com/openkitty-project/openkitty-light/internal/config"
-	"github.com/openkitty-project/openkitty-light/internal/provider"
-	"github.com/openkitty-project/openkitty-light/internal/server"
-	toolkit "github.com/openkitty-project/openkitty-light/internal/tools"
-	skillcatalog "github.com/openkitty-project/openkitty-light/skills"
+	"github.com/niqinggood/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/channel"
+	"github.com/niqinggood/openkitty-light/internal/config"
+	"github.com/niqinggood/openkitty-light/internal/provider"
+	"github.com/niqinggood/openkitty-light/internal/server"
+	toolkit "github.com/niqinggood/openkitty-light/internal/tools"
+	skillcatalog "github.com/niqinggood/openkitty-light/skills"
 )
 
 func main() {

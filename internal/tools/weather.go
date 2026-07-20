@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/agent"
 )
 
 type Weather struct {

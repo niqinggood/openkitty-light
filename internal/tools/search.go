@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/openkitty-project/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/agent"
 )
 
 // Search uses Bing's key-free RSS endpoint. It is deliberately modest: enough
