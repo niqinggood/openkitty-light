@@ -1,0 +1,48 @@
+name: 定制咨询
+description: 讨论企业集成、私有化部署、RAG、工作流或生产化需求
+title: "[咨询] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢关注 OpenKitty Light。请只填写可公开的信息，不要提交 API Key、内部文档、客户数据或未脱敏日志。
+  - type: dropdown
+    id: scenario
+    attributes:
+      label: 场景类型
+      options:
+        - 企业飞书 / QQ 助手
+        - 私有知识库 / RAG
+        - 工作流 / 审批 / 自动化
+        - 多 Agent / 复杂调度
+        - 私有化部署 / 安全加固
+        - 架构评审 / 技术咨询
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 业务问题与目标
+      description: 当前遇到什么问题，希望上线后产生什么结果？
+      placeholder: 请描述目标用户、使用流程和期望结果。
+    validations:
+      required: true
+  - type: textarea
+    id: integrations
+    attributes:
+      label: 需要接入的系统
+      description: 例如模型、飞书/QQ、知识库、ERP、CRM 或内部 API。
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 部署与约束
+      description: 可填写云上/本地、预计用户量、权限、合规、时间和验收要求。
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: 信息确认
+      options:
+        - label: 我确认以上内容不包含密钥、隐私数据或其他不应公开的信息。
+          required: true

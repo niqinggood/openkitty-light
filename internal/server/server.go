@@ -1,0 +1,218 @@
+package server
+
+import (
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/openkitty-project/openkitty-light/internal/agent"
+)
+
+//go:embed static/*
+var staticFiles embed.FS
+
+type Config struct {
+	Mode      string
+	ModelName string
+}
+
+type Server struct {
+	agent  *agent.Agent
+	config Config
+}
+
+func New(runner *agent.Agent, config Config) *Server {
+	return &Server{agent: runner, config: config}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/health", s.handleHealth)
+	mux.HandleFunc("/api/chat", s.handleChat)
+	mux.HandleFunc("/api/chat/sync", s.handleChatSync)
+	mux.HandleFunc("/api/reset", s.handleReset)
+	assets, _ := fs.Sub(staticFiles, "static")
+	mux.Handle("/", http.FileServer(http.FS(assets)))
+	return securityHeaders(mux)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent is not ready"})
+		return
+	}
+	status := s.agent.Status()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"mode":   s.config.Mode,
+		"model":  s.config.ModelName,
+		"tools":  status.Tools,
+		"skills": status.Skills,
+		"agent":  status,
+	})
+}
+
+type chatRequest struct {
+	SessionID string `json:"session_id"`
+	Message   string `json:"message"`
+}
+
+type streamEvent struct {
+	Type      string            `json:"type"`
+	SessionID string            `json:"session_id,omitempty"`
+	Trace     *agent.TraceEvent `json:"trace,omitempty"`
+	Reply     string            `json:"reply,omitempty"`
+	Error     string            `json:"error,omitempty"`
+}
+
+func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent is not ready"})
+		return
+	}
+
+	request, ok := readChatRequest(w, r)
+	if !ok {
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	encoder := json.NewEncoder(w)
+	flusher, _ := w.(http.Flusher)
+	send := func(event streamEvent) {
+		_ = encoder.Encode(event)
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+	send(streamEvent{Type: "session", SessionID: request.SessionID})
+
+	reply, err := s.agent.Run(r.Context(), request.SessionID, request.Message, func(event agent.TraceEvent) {
+		eventCopy := event
+		send(streamEvent{Type: "trace", Trace: &eventCopy})
+	})
+	if err != nil {
+		send(streamEvent{Type: "error", Error: err.Error()})
+		return
+	}
+	send(streamEvent{Type: "reply", Reply: reply})
+}
+
+func (s *Server) handleChatSync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent is not ready"})
+		return
+	}
+	request, ok := readChatRequest(w, r)
+	if !ok {
+		return
+	}
+
+	traces := make([]agent.TraceEvent, 0, 8)
+	reply, err := s.agent.Run(r.Context(), request.SessionID, request.Message, func(event agent.TraceEvent) {
+		traces = append(traces, event)
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{
+			"error":      err.Error(),
+			"session_id": request.SessionID,
+			"trace":      traces,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": request.SessionID,
+		"reply":      reply,
+		"trace":      traces,
+	})
+}
+
+func readChatRequest(w http.ResponseWriter, r *http.Request) (chatRequest, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	var request chatRequest
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON request"})
+		return chatRequest{}, false
+	}
+	request.Message = strings.TrimSpace(request.Message)
+	if request.Message == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "message is required"})
+		return chatRequest{}, false
+	}
+	if len([]rune(request.Message)) > 4000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "message is too long (max 4000 characters)"})
+		return chatRequest{}, false
+	}
+	request.SessionID = strings.TrimSpace(request.SessionID)
+	if request.SessionID == "" {
+		request.SessionID = newSessionID()
+	}
+	return request, true
+}
+
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	var request struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON request"})
+		return
+	}
+	if strings.TrimSpace(request.SessionID) != "" {
+		s.agent.Reset(request.SessionID)
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func newSessionID() string {
+	var value [12]byte
+	if _, err := rand.Read(value[:]); err == nil {
+		return hex.EncodeToString(value[:])
+	}
+	return time.Now().UTC().Format("20060102150405.000000000")
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func methodNotAllowed(w http.ResponseWriter, allowed string) {
+	w.Header().Set("Allow", allowed)
+	writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}

@@ -1,0 +1,51 @@
+# OpenKitty Light 的唯一主配置文件 / main configuration file.
+# 命令行参数 -mode 和 -addr 可临时覆盖这里的值 / CLI flags may override these values.
+
+gateway:
+  enabled: true
+  # 默认只允许本机访问；公网部署前请增加认证、TLS 与限流。
+  # Localhost only by default; add authentication, TLS, and rate limits before public exposure.
+  listen_addr: "127.0.0.1:8090"
+
+agent:
+  # true 使用免密钥教学模型；false 调用下面配置的真实模型。
+  # true uses the key-free teaching model; false calls the configured real model.
+  demo: true
+  system_prompt: |
+    You are OpenKitty Light, a concise and reliable assistant.
+    Reply in the same language as the user unless translation is requested.
+    Use tools for current information or exact calculations, and never invent tool results.
+  max_steps: 4
+  memory_window: 24
+  max_tool_result_chars: 12000
+  enabled_tools:
+    - weather
+    - search
+    - datetime
+    - calculator
+  enabled_skills:
+    - daily-assistant
+
+model:
+  type: openai_compatible
+  base_url: "https://api.deepseek.com"
+  model_name: "deepseek-chat"
+  api_key: "${OPENKITTY_LIGHT_API_KEY}"
+  temperature: 0.2
+  timeout_seconds: 90
+  max_retries: 1
+
+channels:
+  - name: feishu
+    type: feishu
+    enabled: false
+    config:
+      app_id: "${FEISHU_APP_ID}"
+      app_secret: "${FEISHU_APP_SECRET}"
+
+  - name: qq
+    type: qq
+    enabled: false
+    config:
+      app_id: "${QQ_APP_ID}"
+      app_secret: "${QQ_APP_SECRET}"

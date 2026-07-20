@@ -1,0 +1,237 @@
+<p align="center">
+  <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
+</p>
+
+<p align="center">
+  <img src="internal/server/static/brand.png" width="92" alt="OpenKitty Light logo">
+</p>
+
+<h1 align="center">OpenKitty Light</h1>
+
+<p align="center">
+  <strong>A small, readable Go path for learning how an AI agent starts, calls tools, and returns an answer.</strong>
+</p>
+
+<p align="center">
+  <img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white">
+  <img alt="Single Agent" src="https://img.shields.io/badge/Agent-single-0F766E">
+  <img alt="4 safe tools" src="https://img.shields.io/badge/tools-4%20safe-14B8A6">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111827"></a>
+  <a href="https://github.com/openkitty-project/openkitty-light/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/openkitty-project/openkitty-light/ci.yml?label=CI"></a>
+</p>
+
+---
+
+OpenKitty Light is a compact Go agent example distilled from the engineering experience behind [SiCurrent OpenKitty](https://www.sicurrent.com/soft/). OpenKitty has grown into a product-scale Go system of roughly 300,000 lines, with the business and infrastructure needed for complex delivery. That scale is valuable in production, but it also raises the entry cost for developers who only want to understand the essential agent path.
+
+`openkitty-light` reorganizes the most educational parts into a deliberately small mini edition. It is not the complete open-source edition of OpenKitty and does not try to reproduce every production feature. Its purpose is to show, with as little Go code as practical, how an agent starts, keeps a short conversation, calls a model, dispatches tools, and returns results through Web, CLI, Feishu, or QQ.
+
+```text
+user input → model decision → tool call → tool result → model reply
+```
+
+The project is currently around 3,000 lines of Go. The default demo mode needs no model key, so the full orchestration path is visible after one command.
+
+## Real Web run
+
+<p align="center">
+  <img src="docs/images/openkitty-light-web-demo.png" width="100%" alt="OpenKitty Light Web UI showing a weather tool call and the complete run trace">
+</p>
+
+<p align="center"><sub>A real Demo-mode run: the model requests <code>weather</code>, the tool result is fed back, and a final answer is produced.</sub></p>
+
+## What is included
+
+| Capability | Light implementation |
+| --- | --- |
+| Single agent loop | Model/tool iterations are capped by `max_steps`, followed by a safe finalization call |
+| Four safe tools | `weather`, `search`, `datetime`, and `calculator`; none can write to external systems |
+| One built-in skill | `daily-assistant` demonstrates summarizing, translating, polishing, action-item extraction, and short planning |
+| Chinese and English | The Web UI switches languages; Demo and real models follow the user's language |
+| Observable execution | Web and CLI expose input, model, tool, and reply trace events |
+| Multiple entry points | Web, interactive CLI, one-shot CLI, JSON APIs, Feishu, and QQ |
+| Replaceable model | A small OpenAI-compatible adapter, tested end to end with MiniMax-M3 |
+| Session isolation | Each `session_id` has a separate in-memory context and serial turn execution |
+| Basic guardrails | Local-only default bind, strict YAML, timeouts, bounded retries, validation, and result limits |
+| Single binary | Web assets and the built-in skill are packaged with Go `embed` |
+
+## Start in 60 seconds
+
+Go 1.23 or newer is required.
+
+```bash
+git clone https://github.com/openkitty-project/openkitty-light.git
+cd openkitty-light
+go run ./cmd/openkitty-light
+```
+
+Open <http://localhost:8090> and try either language:
+
+```text
+What's the weather in Hangzhou?
+What time is it in New York?
+Calculate 15% of 200.
+
+杭州今天天气怎么样？
+纽约现在几点？
+计算 15% 的 200。
+```
+
+The default [`opnkitty-light-config.yaml`](opnkitty-light-config.yaml) uses a deterministic, key-free Demo model. Demo is not an LLM: it exists to produce standard tool calls in Chinese and English so the orchestration loop can be inspected without model cost. Free-form translation, summarization, polishing, and planning require a real model.
+
+### One-shot CLI
+
+```bash
+go run ./cmd/openkitty-light -message "What time is it in Tokyo?"
+```
+
+### Interactive CLI
+
+```bash
+go run ./cmd/openkitty-light -mode cli
+```
+
+| Command | Purpose |
+| --- | --- |
+| `/new` | Clear the current conversation |
+| `/status` | Show sessions, tools, skills, and runtime limits |
+| `/tools` | List enabled tools |
+| `/skills` | List enabled skills |
+| `/lang zh`, `/lang en` | Switch the CLI interface language |
+| `/help` | Show command help |
+| `/exit` | Quit |
+
+### Synchronous JSON API
+
+```bash
+curl -X POST http://127.0.0.1:8090/api/chat/sync \
+  -H "Content-Type: application/json" \
+  -d '{"session_id":"demo-1","message":"Calculate (12.5 + 7.5) * 3"}'
+```
+
+The response contains both `reply` and structured `trace`. See [HTTP API](docs/http-api.md) for the NDJSON endpoint, reset endpoint, and health check.
+
+## Use a real model
+
+Keep real keys in environment variables:
+
+```powershell
+Copy-Item opnkitty-light-config.yaml opnkitty-light-config.local.yaml
+$env:OPENKITTY_LIGHT_API_KEY = "your-key"
+```
+
+MiniMax-M3 configuration tested end to end with the China endpoint:
+
+```yaml
+agent:
+  demo: false
+
+model:
+  type: openai_compatible
+  base_url: "https://api.minimaxi.com/v1"
+  model_name: "MiniMax-M3"
+  api_key: "${OPENKITTY_LIGHT_API_KEY}"
+  temperature: 0.2
+  timeout_seconds: 90
+  max_retries: 1
+```
+
+```bash
+go run ./cmd/openkitty-light -config opnkitty-light-config.local.yaml
+```
+
+Do not put a real API key in YAML, source code, issues, or commits. `*.local.yaml` is ignored by Git.
+
+## How one turn works
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Web / CLI / Channel
+    participant A as Agent.Run
+    participant M as Model
+    participant R as Tool Registry
+    participant T as weather / search / datetime / calculator
+
+    U->>A: message + session_id
+    A->>M: system + skills + history + tool schemas
+    alt The model needs a tool
+        M-->>A: tool_call(name, arguments)
+        A->>R: validate name and arguments
+        R->>T: Run(ctx, arguments)
+        T-->>A: JSON result
+        A->>M: original tool_call + tool result
+        M-->>A: final answer
+    else Normal conversation
+        M-->>A: final answer
+    end
+    A-->>U: reply + trace
+```
+
+The model only requests a tool. Go code retains the actual execution authority inside the registry.
+
+## Skill and tools
+
+[`daily-assistant`](skills/daily-assistant/SKILL.md) is the only built-in Skill. It is plain, inspectable Markdown loaded from YAML and embedded into the final binary. It adds workflow guidance but cannot execute external actions.
+
+| Tool | Source | API key | Purpose |
+| --- | --- | --- | --- |
+| `weather` | Open-Meteo | No | Current weather for a city |
+| `search` | Bing RSS | No | Lightweight public-information lookup |
+| `datetime` | Go timezone database | No | Current date/time, weekday, and timezone conversion |
+| `calculator` | Safe Go expression evaluator | No | `+ - * / %` and parentheses; never executes arbitrary code |
+
+Enable them explicitly in YAML:
+
+```yaml
+agent:
+  enabled_tools:
+    - weather
+    - search
+    - datetime
+    - calculator
+  enabled_skills:
+    - daily-assistant
+```
+
+## Code map
+
+| File | Read it for |
+| --- | --- |
+| [`cmd/openkitty-light/main.go`](cmd/openkitty-light/main.go) | Startup and dependency assembly |
+| [`internal/agent/types.go`](internal/agent/types.go) | Minimal Model, Tool, Message, and trace contracts |
+| [`internal/agent/agent.go`](internal/agent/agent.go) | The complete tool-calling loop |
+| [`internal/agent/registry.go`](internal/agent/registry.go) | Tool registration and execution boundary |
+| [`skills/embed.go`](skills/embed.go) | Built-in Skill loading and prompt composition |
+| [`internal/provider/compatible.go`](internal/provider/compatible.go) | OpenAI-compatible HTTP adapter |
+| [`internal/provider/demo.go`](internal/provider/demo.go) | Bilingual deterministic teaching model |
+| [`internal/server/server.go`](internal/server/server.go) | Web UI and JSON APIs |
+| [`internal/channel/`](internal/channel/) | Feishu and QQ text adapters |
+
+For a complete source walkthrough, see [Code Walkthrough](docs/code-walkthrough.md). For the upstream feature inventory and scope decisions, see the bilingual [Nanobot Feature Map](docs/nanobot-feature-map.en.md).
+
+## What is intentionally left out
+
+- Persistent sessions and long-term memory
+- Cron, goals, and multi-agent orchestration
+- Shell and filesystem write tools
+- Dynamic MCP or Skill marketplaces
+- Public authentication and multi-tenancy
+- Production-grade general web crawling
+
+These are not safely completed by adding a few files. The Light edition keeps the boundary explicit: the core Agent path is ready to read and modify, while production features need architecture designed around a real business context.
+
+## Validate
+
+```bash
+gofmt -w ./cmd ./internal ./skills
+go test ./...
+go vet ./...
+go build -o ./dist/openkitty-light ./cmd/openkitty-light
+```
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), report security issues through [SECURITY.md](SECURITY.md), and never paste API keys or private chat data into a public issue.
+
+## License
+
+[MIT](LICENSE) © OpenKitty Light contributors

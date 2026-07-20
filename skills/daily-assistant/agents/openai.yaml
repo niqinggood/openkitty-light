@@ -1,0 +1,4 @@
+interface:
+  display_name: "Daily Assistant"
+  short_description: "Summarize, translate, polish, and organize daily text"
+  default_prompt: "Use $daily-assistant to summarize this note and extract clear next steps."

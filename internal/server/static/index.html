@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" data-i18n-content="description" content="OpenKitty Light — 一个用于学习 Go Agent 运行方式的最小演示。">
+  <title>OpenKitty Light</title>
+  <link rel="icon" type="image/png" href="/brand.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" data-i18n-aria="homeLabel" aria-label="OpenKitty Light 首页">
+        <span class="brand-mark"><img src="/brand.png" alt=""></span>
+        <span>OpenKitty Light</span>
+      </a>
+      <div class="status-icons" data-i18n-aria="connectionStatus" aria-label="连接状态">
+        <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch to English">EN</button>
+        <span id="connection" class="connection" title="正在连接"></span>
+        <svg class="wifi-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3.5 9.5a13 13 0 0 1 17 0M6.7 13a8.2 8.2 0 0 1 10.6 0M10 16.4a3.2 3.2 0 0 1 4 0"/>
+          <circle cx="12" cy="19.2" r="1"/>
+        </svg>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="trace-panel" aria-labelledby="trace-title">
+        <button id="new-chat" class="new-chat" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n="newChat">新对话</span>
+        </button>
+        <h2 id="trace-title" data-i18n="traceTitle">运行过程</h2>
+        <ol class="trace-list">
+          <li class="trace-step" data-stage="input">
+            <span class="step-dot">1</span>
+            <div><h3 data-i18n="stageInput">输入</h3><p class="step-detail">等待消息</p></div>
+          </li>
+          <li class="trace-step" data-stage="model">
+            <span class="step-dot">2</span>
+            <div><h3 data-i18n="stageModel">模型判断</h3><p class="step-detail">等待模型</p></div>
+          </li>
+          <li class="trace-step" data-stage="tool">
+            <span class="step-dot">3</span>
+            <div><h3 data-i18n="stageTool">工具调用</h3><p class="step-detail">按需调用</p></div>
+          </li>
+          <li class="trace-step" data-stage="reply">
+            <span class="step-dot">4</span>
+            <div><h3 data-i18n="stageReply">回复</h3><p class="step-detail">等待回复</p></div>
+          </li>
+        </ol>
+      </aside>
+
+      <main class="chat-panel">
+        <div id="messages" class="messages" aria-live="polite">
+          <div id="empty-state" class="empty-state">
+            <span class="empty-mark"><img src="/brand.png" alt=""></span>
+            <h1 data-i18n="emptyTitle">从一个问题开始</h1>
+            <p data-i18n="emptyDescription">试试天气、搜索、时间或精确计算。</p>
+          </div>
+        </div>
+
+        <form id="composer" class="composer">
+          <label class="sr-only" for="message-input" data-i18n="inputLabel">输入消息</label>
+          <textarea id="message-input" rows="1" maxlength="4000" data-i18n-placeholder="placeholder" placeholder="问点什么，例如：杭州今天天气怎么样？" required></textarea>
+          <button id="send-button" class="send-button" type="submit" data-i18n-aria="send" aria-label="发送">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.2 18-4.1-7.7L2 9.2 21 3Z"/><path d="m9.7 13.3 4.6-4.6"/></svg>
+          </button>
+        </form>
+      </main>
+    </div>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

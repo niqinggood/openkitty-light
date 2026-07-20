@@ -1,0 +1,21 @@
+# Local configuration and secrets
+.env
+*.local
+opnkitty-light-config.local.yaml
+
+# Go build output
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.txt
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Temporary assets
+/tmp/
