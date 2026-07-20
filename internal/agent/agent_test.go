@@ -103,6 +103,48 @@ func TestAgentKeepsAndResetsSessionHistory(t *testing.T) {
 	}
 }
 
+func TestSetModelSwitchesFutureTurnsAndClearsSessions(t *testing.T) {
+	oldModel := modelFunc(func(_ context.Context, messages []Message, _ []ToolSpec) (ModelReply, error) {
+		return ModelReply{Content: fmt.Sprintf("old:%d", countRole(messages, "user"))}, nil
+	})
+	newModel := modelFunc(func(_ context.Context, messages []Message, _ []ToolSpec) (ModelReply, error) {
+		return ModelReply{Content: fmt.Sprintf("new:%d", countRole(messages, "user"))}, nil
+	})
+	runner := New(oldModel, NewRegistry(), Options{})
+
+	for _, want := range []string{"old:1", "old:2"} {
+		got, err := runner.Run(context.Background(), "same-session", "hello", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("reply = %q, want %q", got, want)
+		}
+	}
+
+	runner.SetModel(newModel)
+	if sessions := runner.Status().Sessions; sessions != 0 {
+		t.Fatalf("sessions after model switch = %d, want 0", sessions)
+	}
+	got, err := runner.Run(context.Background(), "same-session", "hello again", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "new:1" {
+		t.Fatalf("reply after switch = %q, want %q", got, "new:1")
+	}
+}
+
+func countRole(messages []Message, role string) int {
+	count := 0
+	for _, message := range messages {
+		if message.Role == role {
+			count++
+		}
+	}
+	return count
+}
+
 func TestAgentFinalizesWithoutToolsAfterStepLimit(t *testing.T) {
 	callCount := 0
 	model := modelFunc(func(_ context.Context, messages []Message, specs []ToolSpec) (ModelReply, error) {

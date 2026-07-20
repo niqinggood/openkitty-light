@@ -33,6 +33,12 @@ func (s *sessionStore) reset(id string) {
 	s.mu.Unlock()
 }
 
+func (s *sessionStore) resetAll() {
+	s.mu.Lock()
+	s.sessions = make(map[string]*session)
+	s.mu.Unlock()
+}
+
 func (s *sessionStore) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

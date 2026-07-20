@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +12,20 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const DefaultPath = "opnkitty-light-config.yaml"
+const (
+	DefaultPath       = "openkitty-light-config.yaml"
+	LegacyDefaultPath = "opnkitty-light-config.yaml"
+	SettingsFileName  = "openkitty-light-settings.local.yaml"
+)
+
+// Loaded includes the resolved paths so the Web settings page can persist a
+// small local override without rewriting the checked-in configuration file.
+type Loaded struct {
+	Config       Config
+	BasePath     string
+	SettingsPath string
+	UsedLegacy   bool
+}
 
 // Config keeps a readable YAML shape while exposing only one agent and model.
 type Config struct {
@@ -37,6 +52,7 @@ type AgentConfig struct {
 
 type ModelConfig struct {
 	Type           string  `yaml:"type"`
+	Provider       string  `yaml:"provider,omitempty"`
 	APIKey         string  `yaml:"api_key"`
 	ModelName      string  `yaml:"model_name"`
 	BaseURL        string  `yaml:"base_url"`
@@ -67,7 +83,8 @@ func Default() Config {
 		},
 		Model: ModelConfig{
 			Type:           "openai_compatible",
-			ModelName:      "deepseek-chat",
+			Provider:       "deepseek",
+			ModelName:      "deepseek-v4-flash",
 			BaseURL:        "https://api.deepseek.com",
 			Temperature:    0.2,
 			TimeoutSeconds: 90,
@@ -76,30 +93,120 @@ func Default() Config {
 	}
 }
 
-// Load reads one strict YAML file. ${NAME} placeholders are expanded from the
-// process environment before decoding, so secrets need not live in Git.
+// Load reads the requested configuration plus the optional Web settings
+// override. ${NAME} placeholders are expanded before decoding.
 func Load(path string) (Config, error) {
+	loaded, err := LoadWithSource(path)
+	return loaded.Config, err
+}
+
+// LoadWithSource resolves the corrected default filename, falls back to the
+// original misspelling for existing installations, and applies Web-saved model
+// settings last.
+func LoadWithSource(path string) (Loaded, error) {
 	if strings.TrimSpace(path) == "" {
 		path = DefaultPath
 	}
 	if ext := strings.ToLower(filepath.Ext(path)); ext != ".yaml" && ext != ".yml" {
-		return Config{}, fmt.Errorf("config must be a .yaml or .yml file: %s", path)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Config{}, fmt.Errorf("read config %s: %w", path, err)
+		return Loaded{}, fmt.Errorf("config must be a .yaml or .yml file: %s", path)
 	}
 
+	basePath, usedLegacy := resolveBasePath(filepath.Clean(path))
 	config := Default()
-	decoder := yaml.NewDecoder(strings.NewReader(os.ExpandEnv(string(data))))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&config); err != nil {
-		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	if err := decodeFile(basePath, &config); err != nil {
+		return Loaded{}, err
+	}
+
+	settingsPath := SettingsPathFor(basePath)
+	if fileExists(settingsPath) {
+		if err := decodeFile(settingsPath, &config); err != nil {
+			return Loaded{}, err
+		}
 	}
 	if err := config.Validate(); err != nil {
-		return Config{}, fmt.Errorf("validate config %s: %w", path, err)
+		return Loaded{}, fmt.Errorf("validate config %s: %w", basePath, err)
 	}
-	return config, nil
+	return Loaded{
+		Config:       config,
+		BasePath:     basePath,
+		SettingsPath: settingsPath,
+		UsedLegacy:   usedLegacy,
+	}, nil
+}
+
+func resolveBasePath(path string) (string, bool) {
+	if fileExists(path) || filepath.Base(path) != DefaultPath {
+		return path, false
+	}
+	legacyPath := filepath.Join(filepath.Dir(path), LegacyDefaultPath)
+	if fileExists(legacyPath) {
+		return legacyPath, true
+	}
+	return path, false
+}
+
+// SettingsPathFor returns the ignored local file used by the Web settings
+// page. It lives next to the main YAML so relative deployments remain portable.
+func SettingsPathFor(configPath string) string {
+	directory := filepath.Dir(filepath.Clean(configPath))
+	return filepath.Join(directory, SettingsFileName)
+}
+
+func decodeFile(path string, target *Config) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read config %s: %w", path, err)
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(os.ExpandEnv(string(data))))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("parse config %s: %w", path, err)
+	}
+	return nil
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// SaveModelSettings writes only the model-related Web override. API keys never
+// need to be copied into the checked-in main configuration.
+func SaveModelSettings(path string, demo bool, model ModelConfig) error {
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("settings path is required")
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext != ".yaml" && ext != ".yml" {
+		return fmt.Errorf("settings must be a .yaml or .yml file: %s", path)
+	}
+	payload := struct {
+		Agent struct {
+			Demo bool `yaml:"demo"`
+		} `yaml:"agent"`
+		Model ModelConfig `yaml:"model"`
+	}{Model: model}
+	payload.Agent.Demo = demo
+	data, err := yaml.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+	content := append([]byte("# Generated by the local OpenKitty Light Web settings page.\n"), data...)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open settings %s: %w", path, err)
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("secure settings %s: %w", path, err)
+	}
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("write settings %s: %w", path, err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close settings %s: %w", path, err)
+	}
+	return nil
 }
 
 func (c Config) Validate() error {
@@ -133,7 +240,7 @@ func (c Config) Validate() error {
 		if c.Model.Type != "openai_compatible" {
 			return fmt.Errorf("model.type must be openai_compatible")
 		}
-		if strings.TrimSpace(c.Model.APIKey) == "" {
+		if strings.TrimSpace(c.Model.APIKey) == "" && !allowsEmptyAPIKey(c.Model) {
 			return fmt.Errorf("model.api_key is required when agent.demo is false")
 		}
 		if strings.TrimSpace(c.Model.BaseURL) == "" || strings.TrimSpace(c.Model.ModelName) == "" {
@@ -171,6 +278,21 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func allowsEmptyAPIKey(model ModelConfig) bool {
+	if strings.EqualFold(strings.TrimSpace(model.Provider), "ollama") {
+		return true
+	}
+	parsed, err := url.Parse(strings.TrimSpace(model.BaseURL))
+	if err != nil {
+		return false
+	}
+	host := parsed.Hostname()
+	if strings.EqualFold(host, "localhost") || host == "::1" {
+		return true
+	}
+	return net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback()
 }
 
 func (c Config) Mode() string {

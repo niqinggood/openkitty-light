@@ -1,6 +1,6 @@
 # HTTP API
 
-OpenKitty Light 的 HTTP 层只提供四个容易读懂的接口。它们全部复用同一个 `Agent.Run`，不会再实现一套独立的调度逻辑。
+OpenKitty Light 的 HTTP 层提供对话、状态、会话重置和本机模型设置接口。对话入口全部复用同一个 `Agent.Run`，不会再实现一套独立的调度逻辑。
 
 默认地址是 `http://127.0.0.1:8090`。以下接口是项目自己的最小协议，不宣称兼容完整 OpenAI API。
 
@@ -102,6 +102,51 @@ Content-Type: application/json
 ```json
 {"ok":true}
 ```
+
+## 模型设置
+
+```http
+GET /api/model-settings
+```
+
+返回当前公开设置与供应商预设。响应只有 `has_api_key`，不会包含 API Key 原文。
+
+```json
+{
+  "current": {
+    "provider": "demo",
+    "demo": true,
+    "base_url": "https://api.deepseek.com",
+    "model_name": "deepseek-v4-flash",
+    "temperature": 0.2,
+    "timeout_seconds": 90,
+    "max_retries": 1,
+    "has_api_key": false,
+    "settings_file": "openkitty-light-settings.local.yaml"
+  },
+  "presets": []
+}
+```
+
+```http
+POST /api/model-settings/test
+PUT /api/model-settings
+Content-Type: application/json
+```
+
+请求字段包括 `provider`、`base_url`、`model_name`、`api_key`、`temperature`、`timeout_seconds` 和 `max_retries`。测试接口只检查连接；PUT 会先测试，成功后保存到 `openkitty-light-settings.local.yaml`、热切换模型并清空已有会话。留空密钥会保留同一供应商已保存的密钥，`clear_api_key: true` 可明确清除。
+
+切换到免密钥 Demo 的最小请求：
+
+```bash
+curl -X PUT http://127.0.0.1:8090/api/model-settings \
+  -H "Content-Type: application/json" \
+  -d '{"provider":"demo","demo":true}'
+```
+
+写接口拒绝跨 Origin 的浏览器请求。由于服务仍未提供登录能力，它们只适合默认的本机监听方式。
+
+完整字段说明、保存位置和回退方法见 [Web 模型配置](web-model-settings.md)。
 
 ## 限制与安全边界
 

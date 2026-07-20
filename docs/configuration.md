@@ -1,6 +1,6 @@
 # 配置说明
 
-OpenKitty Light 默认读取项目根目录的 `opnkitty-light-config.yaml`。配置保持易读的 YAML 结构，只保留单 Agent、单模型、四个安全工具、一个内置 Skill 和两个 Channel。
+OpenKitty Light 默认读取项目根目录的 `openkitty-light-config.yaml`。配置保持易读的 YAML 结构，只保留单 Agent、单模型、四个安全工具、一个内置 Skill 和两个 Channel。
 
 ## 加载顺序
 
@@ -9,7 +9,16 @@ OpenKitty Light 默认读取项目根目录的 `opnkitty-light-config.yaml`。�
 1. 代码内置安全默认值。
 2. YAML 覆盖默认值。
 3. `${ENV_VAR}` 从当前进程环境展开。
-4. `-mode` 和 `-addr` 临时覆盖 YAML 中的运行模式和监听地址。
+4. Web 保存的 `openkitty-light-settings.local.yaml` 覆盖模型与 `agent.demo`。
+5. `-mode` 和 `-addr` 临时覆盖 YAML 中的运行模式和监听地址。
+
+## Web 配置模型
+
+启动 Web 后点击右上角“模型”，即可选择 DeepSeek、MiniMax、OpenAI、Qwen、Kimi、Ollama，或填写自定义 OpenAI 兼容接口。页面会先实际请求一次模型；测试成功后才保存并热切换，失败不会覆盖现有配置。
+
+密钥写入主配置同目录下的 `openkitty-light-settings.local.yaml`。该文件已被 Git 忽略，程序在支持的系统上请求仅当前用户可读写的权限；设置 API 不回传密钥原文。切换模型会清空内存会话，已在进行中的请求则使用它开始时的模型完成。
+
+完整操作、配置优先级、回退方法和安全边界见 [Web 模型配置](web-model-settings.md)。
 
 默认启动：
 
@@ -20,9 +29,9 @@ go run ./cmd/openkitty-light
 指定另一个配置文件：
 
 ```bash
-go run ./cmd/openkitty-light -config opnkitty-light-config.local.yaml
+go run ./cmd/openkitty-light -config openkitty-light-config.local.yaml
 # 等价短参数
-go run ./cmd/openkitty-light -c opnkitty-light-config.local.yaml
+go run ./cmd/openkitty-light -c openkitty-light-config.local.yaml
 ```
 
 也可以把配置路径作为第一个位置参数，但公开脚本中建议使用显式的 `-config`，更容易读懂。
@@ -30,7 +39,7 @@ go run ./cmd/openkitty-light -c opnkitty-light-config.local.yaml
 只运行一条消息并退出：
 
 ```bash
-go run ./cmd/openkitty-light -config opnkitty-light-config.local.yaml -message "杭州天气怎么样？"
+go run ./cmd/openkitty-light -config openkitty-light-config.local.yaml -message "杭州天气怎么样？"
 ```
 
 `-message` 优先于 Web/CLI 模式，不启动 Channel，只复用同一套模型、工具和 Agent 配置。最终答案写到标准输出，适合脚本调用。
@@ -63,8 +72,9 @@ agent:
 
 model:
   type: openai_compatible
+  provider: deepseek
   base_url: "https://api.deepseek.com"
-  model_name: "deepseek-chat"
+  model_name: "deepseek-v4-flash"
   api_key: "${OPENKITTY_LIGHT_API_KEY}"
   temperature: 0.2
   timeout_seconds: 90
@@ -100,8 +110,9 @@ channels:
 | `agent.enabled_tools` | 四个内置工具 | 工具白名单，只接受 `weather`、`search`、`datetime`、`calculator` |
 | `agent.enabled_skills` | `daily-assistant` | 启动时加载并追加到 system context 的内置 Skill 白名单 |
 | `model.type` | `openai_compatible` | 当前唯一模型协议适配器 |
+| `model.provider` | `deepseek` | Web 预设标识；自定义兼容接口使用 `custom` |
 | `model.base_url` | `https://api.deepseek.com` | compatible API 根地址，不含 `/chat/completions` |
-| `model.model_name` | `deepseek-chat` | 请求中的模型名 |
+| `model.model_name` | `deepseek-v4-flash` | 请求中的模型名 |
 | `model.api_key` | 空 | `demo: false` 时必填 |
 | `model.temperature` | `0.2` | 生成温度，范围 0–2 |
 | `model.timeout_seconds` | `90` | 单次模型 HTTP 请求超时，范围 1–600 |
@@ -159,7 +170,8 @@ model:
 ## 密钥安全
 
 - 可以提交包含 `${ENV_VAR}` 占位符的主配置，不要提交真实密钥。
-- 本地副本建议命名为 `opnkitty-light-config.local.yaml`，该文件已被 `.gitignore` 忽略。
+- 本地副本建议命名为 `openkitty-light-config.local.yaml`，该文件已被 `.gitignore` 忽略。
+- Web 模型设置保存在 `openkitty-light-settings.local.yaml`，同样不要提交或分享。
 - 项目不会自动读取 `.env`；请使用操作系统环境变量、容器 Secret 或正式密钥管理服务。
 - 环境变量未设置时占位符会展开为空字符串。真实模型或已启用 Channel 的必需凭据为空时，启动校验会明确报错。
 - 不要把完整请求头、聊天内容或渠道凭据打印到日志。

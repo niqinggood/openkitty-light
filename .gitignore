@@ -1,7 +1,10 @@
 # Local configuration and secrets
 .env
 *.local
+# Keep the legacy misspelled local filename ignored for existing installations.
 opnkitty-light-config.local.yaml
+openkitty-light-config.local.yaml
+openkitty-light-settings.local.yaml
 
 # Go build output
 /bin/

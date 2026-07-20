@@ -5,7 +5,7 @@
 ## 项目边界
 
 - 新代码应服务于“理解最小 Agent 启动与工具调度链路”。
-- 主仓库保持单 Agent、单模型配置，以及 `weather`、`search` 两个只读工具。
+- 主仓库保持单 Agent、单模型运行时，以及 `weather`、`search`、`datetime`、`calculator` 四个安全工具。
 - Channel 只保留飞书与 QQ 的文本适配器。
 - 优先扩展示例接口和学习文档，不一次引入完整平台或重型基础设施。
 - 总体代码长期控制在 1 万行以内；新增依赖需要说明必要性。
@@ -14,10 +14,11 @@
 
 ## 配置变更
 
-- 默认的 `opnkitty-light-config.yaml` 必须保持免密钥可启动。
+- 默认的 `openkitty-light-config.yaml` 必须保持免密钥可启动。
 - 新配置字段需要同步更新 `docs/configuration.md` 并增加加载或校验测试。
 - 示例密钥只能写成 `${ENV_VAR}`，不要提交 API Key、机器人凭据、聊天记录或内部地址。
 - 配置采用严格 YAML 解析，字段命名变化应考虑兼容性和清晰的报错。
+- Web 模型设置只能写入 Git 忽略的本地覆盖文件，读取接口不得返回 API Key 原文。
 
 ## 提交前
 

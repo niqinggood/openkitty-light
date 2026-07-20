@@ -50,7 +50,7 @@ The project is currently around 3,000 lines of Go. The default demo mode needs n
 | Chinese and English | The Web UI switches languages; Demo and real models follow the user's language |
 | Observable execution | Web and CLI expose input, model, tool, and reply trace events |
 | Multiple entry points | Web, interactive CLI, one-shot CLI, JSON APIs, Feishu, and QQ |
-| Replaceable model | A small OpenAI-compatible adapter, tested end to end with MiniMax-M3 |
+| Web model settings | Test and hot-switch common providers or a custom OpenAI-compatible endpoint in the browser |
 | Session isolation | Each `session_id` has a separate in-memory context and serial turn execution |
 | Basic guardrails | Local-only default bind, strict YAML, timeouts, bounded retries, validation, and result limits |
 | Single binary | Web assets and the built-in skill are packaged with Go `embed` |
@@ -77,7 +77,7 @@ Calculate 15% of 200.
 计算 15% 的 200。
 ```
 
-The default [`opnkitty-light-config.yaml`](opnkitty-light-config.yaml) uses a deterministic, key-free Demo model. Demo is not an LLM: it exists to produce standard tool calls in Chinese and English so the orchestration loop can be inspected without model cost. Free-form translation, summarization, polishing, and planning require a real model.
+The default [`openkitty-light-config.yaml`](openkitty-light-config.yaml) uses a deterministic, key-free Demo model. Demo is not an LLM: it exists to produce standard tool calls in Chinese and English so the orchestration loop can be inspected without model cost. Free-form translation, summarization, polishing, and planning require a real model.
 
 ### One-shot CLI
 
@@ -113,14 +113,16 @@ The response contains both `reply` and structured `trace`. See [HTTP API](docs/h
 
 ## Use a real model
 
-Keep real keys in environment variables:
+The easiest path is the **Model** button in the Web UI. Choose DeepSeek, MiniMax, OpenAI, Qwen, Kimi, Ollama, or a custom OpenAI-compatible endpoint, enter the key, then select **Test and apply**. The switch is immediate and does not require a restart. Settings are written to the Git-ignored `openkitty-light-settings.local.yaml`; the API never sends a saved key back to the browser.
+
+You can still configure the model manually and keep keys in environment variables:
 
 ```powershell
-Copy-Item opnkitty-light-config.yaml opnkitty-light-config.local.yaml
+Copy-Item openkitty-light-config.yaml openkitty-light-config.local.yaml
 $env:OPENKITTY_LIGHT_API_KEY = "your-key"
 ```
 
-MiniMax-M3 configuration tested end to end with the China endpoint:
+Example:
 
 ```yaml
 agent:
@@ -128,8 +130,9 @@ agent:
 
 model:
   type: openai_compatible
-  base_url: "https://api.minimaxi.com/v1"
-  model_name: "MiniMax-M3"
+  provider: deepseek
+  base_url: "https://api.deepseek.com"
+  model_name: "deepseek-v4-flash"
   api_key: "${OPENKITTY_LIGHT_API_KEY}"
   temperature: 0.2
   timeout_seconds: 90
@@ -137,7 +140,7 @@ model:
 ```
 
 ```bash
-go run ./cmd/openkitty-light -config opnkitty-light-config.local.yaml
+go run ./cmd/openkitty-light -config openkitty-light-config.local.yaml
 ```
 
 Do not put a real API key in YAML, source code, issues, or commits. `*.local.yaml` is ignored by Git.
@@ -208,7 +211,7 @@ agent:
 | [`internal/server/server.go`](internal/server/server.go) | Web UI and JSON APIs |
 | [`internal/channel/`](internal/channel/) | Feishu and QQ text adapters |
 
-For a complete source walkthrough, see [Code Walkthrough](docs/code-walkthrough.md). For the upstream feature inventory and scope decisions, see the bilingual [Nanobot Feature Map](docs/nanobot-feature-map.en.md).
+For a complete source walkthrough, see [Code Walkthrough](docs/code-walkthrough.md). See [Web Model Settings](docs/web-model-settings.en.md) for provider switching, persistence, rollback, and security boundaries.
 
 ## What is intentionally left out
 

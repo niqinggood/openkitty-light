@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/niqinggood/openkitty-light/internal/agent"
+	appconfig "github.com/niqinggood/openkitty-light/internal/config"
+	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 	"github.com/niqinggood/openkitty-light/internal/provider"
 )
 
@@ -23,10 +26,31 @@ func TestWebUIContainsBilingualControls(t *testing.T) {
 		t.Fatalf("status = %d", response.Code)
 	}
 	body := response.Body.String()
-	for _, wanted := range []string{"language-toggle", `data-i18n="newChat"`, "OpenKitty Light"} {
+	for _, wanted := range []string{"language-toggle", `data-i18n="newChat"`, "settings-button", "model-settings-dialog", "OpenKitty Light"} {
 		if !strings.Contains(body, wanted) {
 			t.Fatalf("index is missing %q", wanted)
 		}
+	}
+}
+
+func TestModelSettingsAPINeverReturnsAPIKey(t *testing.T) {
+	cfg := appconfig.Default()
+	cfg.Model.APIKey = "do-not-return-this-secret"
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{})
+	controller := modelsettings.New(runner, cfg, filepath.Join(t.TempDir(), appconfig.SettingsFileName))
+	request := httptest.NewRequest(http.MethodGet, "/api/model-settings", nil)
+	response := httptest.NewRecorder()
+	New(runner, Config{Mode: "demo", ModelName: "demo", ModelSettings: controller}).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d", response.Code)
+	}
+	body := response.Body.String()
+	if strings.Contains(body, cfg.Model.APIKey) || strings.Contains(body, `"api_key"`) {
+		t.Fatalf("model settings response leaked a key field: %s", body)
+	}
+	if !strings.Contains(body, `"has_api_key":true`) {
+		t.Fatalf("model settings response omitted key presence: %s", body)
 	}
 }
 

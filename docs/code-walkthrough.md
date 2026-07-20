@@ -24,6 +24,7 @@ internal/
 ├─ provider/
 │  ├─ demo.go              无密钥教学模型
 │  └─ compatible.go        OpenAI-compatible HTTP 适配器
+├─ modelsettings/          Web 模型校验、持久化与热切换
 ├─ tools/
 │  ├─ weather.go           Open-Meteo 天气查询
 │  ├─ search.go            Bing RSS 轻量搜索
@@ -44,14 +45,15 @@ skills/
 入口是 [`cmd/openkitty-light/main.go`](../cmd/openkitty-light/main.go)。`main()` 依次完成：
 
 1. 读取 `-config`、`-mode`、`-addr` 和 `-message` 参数；
-2. 加载并严格校验 YAML；
+2. 加载并严格校验主 YAML 与可选的 Web 模型设置覆盖；
 3. 根据 `agent.demo` 选择 Demo 模型或真实 HTTP Provider；
 4. 加载配置中启用的内置 Skill；
 5. 只注册配置中启用的四个安全工具；
 6. 创建 Tool Registry、Session Store 和 Agent；
-7. 根据模式启动单次 CLI、交互 CLI 或 Web；
-8. 启动配置中启用的飞书 / QQ channel；
-9. 监听退出信号并做 Web 服务的优雅关闭。
+7. 创建 Web 模型设置 Controller，使模型可以安全热切换；
+8. 根据模式启动单次 CLI、交互 CLI 或 Web；
+9. 启动配置中启用的飞书 / QQ channel；
+10. 监听退出信号并做 Web 服务的优雅关闭。
 
 这是一种显式的依赖注入：没有全局容器，也没有隐藏的插件扫描。对教学项目而言，在一个文件里看到“模型、工具、Agent、入口怎样接起来”比抽象更多工厂更直观。
 
@@ -69,8 +71,9 @@ skills/
 
 ```text
 Default()
-  → 读取 YAML
+  → 读取主 YAML
   → 展开 ${ENV_NAME}
+  → 合并 Web 模型设置覆盖
   → KnownFields(true) 严格解码
   → Validate()
 ```
@@ -83,6 +86,8 @@ Default()
 - 模型超时、重试次数、Agent 步数和消息窗口都有范围校验；
 - 工具只接受四个内置名称、Skill 只接受 `daily-assistant`，channel 只接受 `feishu`、`qq`；
 - 非 Demo 模式必须提供模型地址、名称和密钥。
+
+Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/controller.go`](../internal/modelsettings/controller.go)先测试候选模型，再把模型字段写入 Git 忽略的 `openkitty-light-settings.local.yaml`，随后调用 `Agent.SetModel` 热切换并清空旧内存会话。完整流程见 [Web 模型配置](web-model-settings.md)。
 
 因此配置错误会在启动阶段暴露，而不是等到第一次对话时才出现难以理解的错误。
 

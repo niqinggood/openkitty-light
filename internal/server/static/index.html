@@ -16,6 +16,13 @@
         <span>OpenKitty Light</span>
       </a>
       <div class="status-icons" data-i18n-aria="connectionStatus" aria-label="连接状态">
+        <button id="settings-button" class="settings-button" type="button" data-i18n-aria="openSettings" aria-label="模型设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.42 1.42-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V20h-2v-.48A1.7 1.7 0 0 0 12.38 18a1.7 1.7 0 0 0-1.88.34l-.06.06-1.42-1.42.06-.06A1.7 1.7 0 0 0 9.42 15a1.7 1.7 0 0 0-1.56-1.03H7.4v-2h.46A1.7 1.7 0 0 0 9.42 11a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.42-1.42.06.06A1.7 1.7 0 0 0 12.38 8a1.7 1.7 0 0 0 1.03-1.56V6h2v.44A1.7 1.7 0 0 0 16.44 8a1.7 1.7 0 0 0 1.88-.34l.06-.06 1.42 1.42-.06.06A1.7 1.7 0 0 0 19.4 11a1.7 1.7 0 0 0 1.56 1.03h.44v2h-.44A1.7 1.7 0 0 0 19.4 15Z"></path>
+          </svg>
+          <span data-i18n="settings">模型</span>
+        </button>
         <button id="language-toggle" class="language-toggle" type="button" aria-label="Switch to English">EN</button>
         <span id="connection" class="connection" title="正在连接"></span>
         <svg class="wifi-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -71,6 +78,83 @@
       </main>
     </div>
   </div>
+
+  <dialog id="model-settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+    <form id="model-settings-form" class="settings-form">
+      <div class="settings-header">
+        <div>
+          <p class="settings-eyebrow" data-i18n="settingsEyebrow">MODEL PROVIDER</p>
+          <h2 id="settings-title" data-i18n="settingsTitle">模型设置</h2>
+          <p class="settings-subtitle" data-i18n="settingsSubtitle">选择供应商并立即应用，无需手改 YAML 或重启服务。</p>
+        </div>
+        <button id="settings-close" class="settings-close" type="button" data-i18n-aria="closeSettings" aria-label="关闭设置">×</button>
+      </div>
+
+      <div class="settings-current">
+        <span data-i18n="currentModel">当前模型</span>
+        <strong id="current-model-label">Demo</strong>
+      </div>
+
+      <label class="field-group" for="provider-select">
+        <span data-i18n="providerLabel">模型供应商</span>
+        <select id="provider-select" name="provider" required></select>
+      </label>
+
+      <fieldset id="provider-fields" class="provider-fields">
+        <label class="field-group" for="base-url-input">
+          <span>Base URL</span>
+          <input id="base-url-input" name="base_url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1">
+          <small data-i18n="baseURLHint">填写 API 根地址，不要包含 /chat/completions。</small>
+        </label>
+
+        <label class="field-group" for="model-name-input">
+          <span data-i18n="modelNameLabel">模型名称</span>
+          <input id="model-name-input" name="model_name" type="text" autocomplete="off" placeholder="model-name">
+        </label>
+
+        <label class="field-group" for="api-key-input">
+          <span>API Key</span>
+          <span class="secret-input-wrap">
+            <input id="api-key-input" name="api_key" type="password" autocomplete="new-password">
+            <button id="toggle-api-key" class="secret-toggle" type="button" data-i18n="showSecret">显示</button>
+          </span>
+          <small id="api-key-hint" data-i18n="apiKeyHint">密钥只发送到本机服务，并保存在 Git 忽略的本地文件中。</small>
+        </label>
+
+        <label id="clear-api-key-row" class="checkbox-row hidden">
+          <input id="clear-api-key" type="checkbox">
+          <span data-i18n="clearAPIKey">清除已保存的 API Key</span>
+        </label>
+
+        <details class="advanced-settings">
+          <summary data-i18n="advancedSettings">高级参数</summary>
+          <div class="advanced-grid">
+            <label class="field-group" for="temperature-input">
+              <span>Temperature</span>
+              <input id="temperature-input" name="temperature" type="number" min="0" max="2" step="0.1" value="0.2">
+            </label>
+            <label class="field-group" for="timeout-input">
+              <span data-i18n="timeoutLabel">超时（秒）</span>
+              <input id="timeout-input" name="timeout_seconds" type="number" min="1" max="600" step="1" value="90">
+            </label>
+            <label class="field-group" for="retries-input">
+              <span data-i18n="retriesLabel">重试次数</span>
+              <input id="retries-input" name="max_retries" type="number" min="0" max="3" step="1" value="1">
+            </label>
+          </div>
+        </details>
+      </fieldset>
+
+      <p class="settings-file-note"><span data-i18n="savedTo">保存位置：</span><code id="settings-file-name">openkitty-light-settings.local.yaml</code></p>
+      <p id="settings-status" class="settings-status" role="status" aria-live="polite"></p>
+
+      <div class="settings-actions">
+        <button id="settings-cancel" class="button-secondary" type="button" data-i18n="cancel">取消</button>
+        <button id="test-settings" class="button-secondary" type="button" data-i18n="testConnection">测试连接</button>
+        <button id="save-settings" class="button-primary" type="submit" data-i18n="applySettings">测试并应用</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/app.js" defer></script>
 </body>
 </html>

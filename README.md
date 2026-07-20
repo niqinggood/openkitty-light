@@ -59,7 +59,7 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 | 🌐 中英文 | Web 可一键切换，Demo 与真实模型按用户输入语言回答 |
 | 👀 可观察调度 | Web 和 CLI 展示输入、模型判断、工具执行、最终回复 |
 | 💬 多种使用入口 | Web、交互式 CLI、单次 CLI、同步 JSON API、飞书/QQ |
-| 🔌 模型可替换 | 一个小型 OpenAI-compatible 适配器，已实测 MiniMax-M3 |
+| 🔌 Web 模型配置 | 在浏览器中测试并热切换常用供应商或自定义 OpenAI-compatible 接口 |
 | 🧵 会话隔离 | 每个 `session_id` 独立保存有限上下文，同一会话串行执行 |
 | 🛡️ 基础护栏 | 本机监听、严格 YAML、超时、有限重试、参数校验、结果截断 |
 | 📦 单二进制 | Web 静态资源通过 `embed` 打包，不需要 Node.js 或前端构建 |
@@ -81,7 +81,7 @@ go run ./cmd/openkitty-light
 搜索一下 Go context 的用途
 ```
 
-默认读取根目录的 [`opnkitty-light-config.yaml`](opnkitty-light-config.yaml)，使用免密钥 `demo` 模型。Demo 不是大语言模型，而是一个支持中英文的确定性教学模型：它能演示四个工具的标准 tool call，因此可以完整观察调度，但不会产生模型费用。自由翻译、总结和润色需要配置真实模型。
+默认读取根目录的 [`openkitty-light-config.yaml`](openkitty-light-config.yaml)，使用免密钥 `demo` 模型。Demo 不是大语言模型，而是一个支持中英文的确定性教学模型：它能演示四个工具的标准 tool call，因此可以完整观察调度，但不会产生模型费用。自由翻译、总结和润色需要配置真实模型。
 
 ### 单次运行
 
@@ -138,15 +138,19 @@ curl -X POST http://127.0.0.1:8090/api/chat/sync \
 
 ## 🔑 使用真实模型
 
-复制主配置为本地配置，真实密钥只放环境变量：
+最省事的方式是启动 Web 后，点击右上角“模型”，选择 DeepSeek、MiniMax、OpenAI、Qwen、Kimi、Ollama 或自定义 OpenAI 兼容接口，填入 API Key，再点“测试并应用”。设置立即生效，不需要修改 YAML 或重启；切换模型时会清空旧会话，避免把不同供应商的上下文混在一起。
+
+Web 设置保存在 Git 已忽略的 `openkitty-light-settings.local.yaml` 中。API 只向浏览器返回“是否已保存密钥”，不会把密钥原文回传。
+
+也可以继续手动使用本地配置和环境变量：
 
 ```powershell
 # Windows PowerShell
-Copy-Item opnkitty-light-config.yaml opnkitty-light-config.local.yaml
+Copy-Item openkitty-light-config.yaml openkitty-light-config.local.yaml
 $env:OPENKITTY_LIGHT_API_KEY = "your-key"
 ```
 
-下面是已经端到端测试过的 MiniMax-M3 中国区配置：
+例如：
 
 ```yaml
 agent:
@@ -154,8 +158,9 @@ agent:
 
 model:
   type: openai_compatible
-  base_url: "https://api.minimaxi.com/v1"
-  model_name: "MiniMax-M3"
+  provider: deepseek
+  base_url: "https://api.deepseek.com"
+  model_name: "deepseek-v4-flash"
   api_key: "${OPENKITTY_LIGHT_API_KEY}"
   temperature: 0.2
   timeout_seconds: 90
@@ -163,10 +168,10 @@ model:
 ```
 
 ```bash
-go run ./cmd/openkitty-light -config opnkitty-light-config.local.yaml
+go run ./cmd/openkitty-light -config openkitty-light-config.local.yaml
 ```
 
-MiniMax 国际区使用 `https://api.minimax.io/v1`。其他实现 `/chat/completions` 与 function calling 的云模型或本地服务也可以接入。完整字段见 [配置说明](docs/configuration.md)。
+其他实现 `/chat/completions` 与 function calling 的云模型或本地服务也可以接入。完整字段见 [配置说明](docs/configuration.md)。
 
 > [!CAUTION]
 > 不要把真实 API Key 写进 YAML、源码、Issue 或提交记录。`*.local.yaml` 已被 `.gitignore` 忽略。
@@ -212,7 +217,7 @@ sequenceDiagram
 
 | 顺序 | 文件 | 你会看懂什么 |
 | ---: | --- | --- |
-| 1 | [`opnkitty-light-config.yaml`](opnkitty-light-config.yaml) | 一个 Agent 启动需要哪些配置 |
+| 1 | [`openkitty-light-config.yaml`](openkitty-light-config.yaml) | 一个 Agent 启动需要哪些配置 |
 | 2 | [`cmd/openkitty-light/main.go`](cmd/openkitty-light/main.go) | 模型、工具、Channel 和入口如何组装 |
 | 3 | [`internal/agent/types.go`](internal/agent/types.go) | Model、Tool、Message 的最小接口边界 |
 | 4 | [`internal/agent/agent.go`](internal/agent/agent.go) | tool calling 主循环与步骤上限 |
@@ -228,9 +233,8 @@ sequenceDiagram
 - [代码解读：从启动到一次完整回答](docs/code-walkthrough.md)
 - [当前能力，以及 Cron / 长期记忆如何扩展](docs/capabilities.md)
 - [配置字段与安全建议](docs/configuration.md)
+- [Web 模型配置、热切换与密钥边界](docs/web-model-settings.md)
 - [HTTP API 说明](docs/http-api.md)
-- [Nanobot 功能地图与 Light 版取舍](docs/nanobot-feature-map.md)
-- [Nanobot 设计对照](docs/nanobot-notes.md)
 - [从 Light 到生产系统](docs/advanced-roadmap.md)
 
 ## 🧩 四个日常工具与一个 Skill
@@ -275,22 +279,6 @@ channels:
 ```
 
 当前 Web 默认只监听 `127.0.0.1` 且没有登录功能，不要直接暴露到公网。
-
-## 🐈 从 Nanobot 借鉴了什么
-
-本项目参考 [HKUDS/nanobot](https://github.com/HKUDS/nanobot) 的公开架构，但没有复制其 Python 源码。Light 只吸收适合第一次学习的边界：
-
-| Nanobot 思路 | OpenKitty Light 的教学化实现 |
-| --- | --- |
-| AgentRunner 负责模型/工具循环 | 一个约百行的 `Agent.Run` 主路径 |
-| Tool Registry 隔离模型与执行器 | 四个安全 Tool + 严格名称/参数校验 |
-| Skills 作为按需上下文 | 一个内置、可读、随二进制打包的 `daily-assistant` |
-| Session 隔离和上下文治理 | 内存 session + 消息窗口 + 工具结果上限 |
-| Progress Hook / runtime status | 结构化 trace + `/status` + `/api/health` |
-| CLI、WebUI 与 API 复用运行时 | Web、交互/单次 CLI、同步/流式 JSON API |
-| 安全默认值是功能的一部分 | 本机监听、环境变量、有限重试、无 shell/file 工具 |
-
-完整功能分类见 [Nanobot 功能地图与 Light 版取舍](docs/nanobot-feature-map.md)，架构取舍见 [Nanobot 设计对照](docs/nanobot-notes.md)。
 
 ## 🚧 有意不做什么
 

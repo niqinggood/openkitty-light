@@ -28,8 +28,9 @@ agent:
 
 model:
   type: openai_compatible
+  provider: deepseek
   base_url: "https://api.deepseek.com"
-  model_name: "deepseek-chat"
+  model_name: "deepseek-v4-flash"
   api_key: "${OPENKITTY_LIGHT_API_KEY}"
   temperature: 0.2
   timeout_seconds: 90

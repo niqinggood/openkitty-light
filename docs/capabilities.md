@@ -49,9 +49,9 @@ agent:
 
 因此它不能被称为长期记忆。长期记忆至少还需要持久化、提炼规则、更新游标、审计和删除机制。
 
-## 3. 参考 Nanobot 后，长期记忆应如何设计
+## 3. 长期记忆应如何设计
 
-[Nanobot 的 Memory 文档](https://github.com/HKUDS/nanobot/blob/main/docs/memory.md)把记忆拆成了几层：当前会话、追加式压缩历史、可长期维护的用户/系统记忆，以及周期性的整理过程。最值得借鉴的不是文件名，而是“**近期上下文、原始归档、长期事实分层保存**”。
+成熟的长期记忆通常需要把当前会话、追加式归档、可维护的长期事实和周期整理分开，避免把所有内容混进一个不断增长的文件。
 
 OpenKitty Light 如果以后增加一个仍然容易读懂的版本，可以按下面的顺序演进：
 
@@ -84,9 +84,9 @@ OpenKitty Light 如果以后增加一个仍然容易读懂的版本，可以按�
 
 这也是为什么当前 Light 版没有简单地把聊天记录写进一个文件就宣称“支持长期记忆”。
 
-## 4. 参考 Nanobot 后，Cron 应如何设计
+## 4. Cron 应如何设计
 
-[Nanobot 的 Chat / Automation 文档](https://github.com/HKUDS/nanobot/blob/main/docs/chat-commands.md)体现了几个容易被忽略的约束：任务要绑定会话与投递目标，服务异常时要恢复待投递任务，并按“至少一次”语义处理重复执行。其[架构文档](https://github.com/HKUDS/nanobot/blob/main/docs/architecture.md)也把 Cron 服务、任务存储和 Agent 运行时分开。
+可靠的定时任务需要绑定会话与投递目标，在服务异常后恢复待执行任务，并按“至少一次”语义处理可能出现的重复执行。Cron 服务、任务存储和 Agent 运行时也应保持分离。
 
 一个最小但不误导人的 Go 版本，可以放在独立的 `internal/scheduler` 包：
 

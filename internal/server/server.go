@@ -8,18 +8,21 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/niqinggood/openkitty-light/internal/agent"
+	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 )
 
 //go:embed static/*
 var staticFiles embed.FS
 
 type Config struct {
-	Mode      string
-	ModelName string
+	Mode          string
+	ModelName     string
+	ModelSettings *modelsettings.Controller
 }
 
 type Server struct {
@@ -37,6 +40,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/chat", s.handleChat)
 	mux.HandleFunc("/api/chat/sync", s.handleChatSync)
 	mux.HandleFunc("/api/reset", s.handleReset)
+	mux.HandleFunc("/api/model-settings", s.handleModelSettings)
+	mux.HandleFunc("/api/model-settings/test", s.handleModelSettingsTest)
 	assets, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return securityHeaders(mux)
@@ -52,10 +57,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := s.agent.Status()
+	mode := s.config.Mode
+	modelName := s.config.ModelName
+	if s.config.ModelSettings != nil {
+		mode, modelName = s.config.ModelSettings.ModeAndModel()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":     true,
-		"mode":   s.config.Mode,
-		"model":  s.config.ModelName,
+		"mode":   mode,
+		"model":  modelName,
 		"tools":  status.Tools,
 		"skills": status.Skills,
 		"agent":  status,
@@ -187,6 +197,89 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		s.agent.Reset(request.SessionID)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleModelSettings(w http.ResponseWriter, r *http.Request) {
+	if s.config.ModelSettings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "model settings are not available"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"current": s.config.ModelSettings.Current(),
+			"presets": modelsettings.Presets(),
+		})
+	case http.MethodPut:
+		if !sameOrigin(r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin settings changes are not allowed"})
+			return
+		}
+		input, ok := readModelSettingsInput(w, r)
+		if !ok {
+			return
+		}
+		current, err := s.config.ModelSettings.Apply(r.Context(), input)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":            true,
+			"current":       current,
+			"session_reset": true,
+		})
+	default:
+		w.Header().Set("Allow", http.MethodGet+", "+http.MethodPut)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+	}
+}
+
+func (s *Server) handleModelSettingsTest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if s.config.ModelSettings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "model settings are not available"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin settings changes are not allowed"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	input, ok := readModelSettingsInput(w, r)
+	if !ok {
+		return
+	}
+	if err := s.config.ModelSettings.Test(r.Context(), input); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func readModelSettingsInput(w http.ResponseWriter, r *http.Request) (modelsettings.Input, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var input modelsettings.Input
+	if err := decoder.Decode(&input); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid model settings"})
+		return modelsettings.Input{}, false
+	}
+	return input, true
+}
+
+func sameOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(parsed.Host, r.Host) && (parsed.Scheme == "http" || parsed.Scheme == "https")
 }
 
 func newSessionID() string {

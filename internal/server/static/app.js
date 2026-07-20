@@ -6,6 +6,28 @@ const sendButton = document.querySelector("#send-button");
 const newChatButton = document.querySelector("#new-chat");
 const languageToggle = document.querySelector("#language-toggle");
 const connection = document.querySelector("#connection");
+const settingsButton = document.querySelector("#settings-button");
+const settingsDialog = document.querySelector("#model-settings-dialog");
+const settingsForm = document.querySelector("#model-settings-form");
+const settingsCloseButton = document.querySelector("#settings-close");
+const settingsCancelButton = document.querySelector("#settings-cancel");
+const providerSelect = document.querySelector("#provider-select");
+const providerFields = document.querySelector("#provider-fields");
+const baseURLInput = document.querySelector("#base-url-input");
+const modelNameInput = document.querySelector("#model-name-input");
+const apiKeyInput = document.querySelector("#api-key-input");
+const apiKeyHint = document.querySelector("#api-key-hint");
+const toggleAPIKeyButton = document.querySelector("#toggle-api-key");
+const clearAPIKeyRow = document.querySelector("#clear-api-key-row");
+const clearAPIKeyInput = document.querySelector("#clear-api-key");
+const temperatureInput = document.querySelector("#temperature-input");
+const timeoutInput = document.querySelector("#timeout-input");
+const retriesInput = document.querySelector("#retries-input");
+const testSettingsButton = document.querySelector("#test-settings");
+const saveSettingsButton = document.querySelector("#save-settings");
+const settingsStatus = document.querySelector("#settings-status");
+const settingsFileName = document.querySelector("#settings-file-name");
+const currentModelLabel = document.querySelector("#current-model-label");
 
 const copy = {
   zh: {
@@ -33,6 +55,38 @@ const copy = {
     processing: "正在处理…",
     requestFailed: "请求失败",
     switchLanguage: "Switch to English",
+    settings: "模型",
+    openSettings: "模型设置",
+    closeSettings: "关闭设置",
+    settingsEyebrow: "MODEL PROVIDER",
+    settingsTitle: "模型设置",
+    settingsSubtitle: "选择供应商并立即应用，无需手改 YAML 或重启服务。",
+    currentModel: "当前模型",
+    providerLabel: "模型供应商",
+    baseURLHint: "填写 API 根地址，不要包含 /chat/completions。",
+    modelNameLabel: "模型名称",
+    showSecret: "显示",
+    hideSecret: "隐藏",
+    apiKeyHint: "密钥只发送到本机服务，并保存在 Git 忽略的本地文件中。",
+    apiKeySaved: "已保存密钥；留空会继续使用，输入新值可替换。",
+    clearAPIKey: "清除已保存的 API Key",
+    advancedSettings: "高级参数",
+    timeoutLabel: "超时（秒）",
+    retriesLabel: "重试次数",
+    savedTo: "保存位置：",
+    cancel: "取消",
+    testConnection: "测试连接",
+    applySettings: "测试并应用",
+    loadingSettings: "正在读取本地设置…",
+    testingConnection: "正在测试模型连接…",
+    connectionPassed: "连接成功，可以使用该模型。",
+    applyingSettings: "正在测试、保存并切换模型…",
+    settingsApplied: "模型已切换，新的对话将使用当前设置。",
+    settingsLoadFailed: "设置读取失败",
+    providerDemo: "Demo（免密钥）",
+    providerQwen: "阿里云百炼 / Qwen",
+    providerOllama: "Ollama（本地）",
+    providerCustom: "自定义 OpenAI 兼容接口",
   },
   en: {
     description: "OpenKitty Light — a minimal project for learning how Go agents work.",
@@ -59,6 +113,38 @@ const copy = {
     processing: "Working…",
     requestFailed: "Request failed",
     switchLanguage: "切换到中文",
+    settings: "Model",
+    openSettings: "Model settings",
+    closeSettings: "Close settings",
+    settingsEyebrow: "MODEL PROVIDER",
+    settingsTitle: "Model settings",
+    settingsSubtitle: "Choose a provider and apply it immediately—no YAML editing or restart required.",
+    currentModel: "Current model",
+    providerLabel: "Model provider",
+    baseURLHint: "Enter the API base URL without /chat/completions.",
+    modelNameLabel: "Model name",
+    showSecret: "Show",
+    hideSecret: "Hide",
+    apiKeyHint: "The key is sent only to the local service and saved in a Git-ignored local file.",
+    apiKeySaved: "A key is saved. Leave this blank to keep it, or enter a replacement.",
+    clearAPIKey: "Clear the saved API key",
+    advancedSettings: "Advanced settings",
+    timeoutLabel: "Timeout (seconds)",
+    retriesLabel: "Retries",
+    savedTo: "Saved to: ",
+    cancel: "Cancel",
+    testConnection: "Test connection",
+    applySettings: "Test and apply",
+    loadingSettings: "Loading local settings…",
+    testingConnection: "Testing the model connection…",
+    connectionPassed: "Connection succeeded. This model is ready to use.",
+    applyingSettings: "Testing, saving, and switching the model…",
+    settingsApplied: "Model switched. New conversations will use these settings.",
+    settingsLoadFailed: "Could not load settings",
+    providerDemo: "Demo (no key)",
+    providerQwen: "Alibaba Cloud / Qwen",
+    providerOllama: "Ollama (local)",
+    providerCustom: "Custom OpenAI-compatible endpoint",
   },
 };
 
@@ -67,12 +153,46 @@ let busy = false;
 let locale = localStorage.getItem("openkitty-light-locale") || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en");
 let online = false;
 let connectionLabel = "";
+let settingsData = null;
+let settingsBusy = false;
 const traceState = {};
 
 const userIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/></svg>`;
 
 function text(key) {
   return copy[locale][key];
+}
+
+function providerLabel(preset) {
+  const translated = {
+    demo: text("providerDemo"),
+    qwen: text("providerQwen"),
+    ollama: text("providerOllama"),
+    custom: text("providerCustom"),
+  };
+  return translated[preset.id] || preset.name;
+}
+
+function renderProviderOptions(selectedProvider) {
+  if (!settingsData?.presets) return;
+  const selected = selectedProvider || providerSelect.value;
+  providerSelect.replaceChildren();
+  settingsData.presets.forEach((preset) => {
+    const option = document.createElement("option");
+    option.value = preset.id;
+    option.textContent = providerLabel(preset);
+    providerSelect.append(option);
+  });
+  providerSelect.value = selected || "demo";
+}
+
+function updateAPIKeyHint() {
+  const current = settingsData?.current;
+  const canKeepCurrent = current?.has_api_key && providerSelect.value === current.provider;
+  apiKeyInput.placeholder = canKeepCurrent ? "••••••••••••" : "sk-...";
+  apiKeyHint.textContent = canKeepCurrent ? text("apiKeySaved") : text("apiKeyHint");
+  clearAPIKeyRow.classList.toggle("hidden", !canKeepCurrent || providerSelect.value === "demo");
+  if (!canKeepCurrent) clearAPIKeyInput.checked = false;
 }
 
 function assistantIcon() {
@@ -185,6 +305,9 @@ function applyLocale() {
   languageToggle.title = text("switchLanguage");
   connection.title = online ? connectionLabel : text("offline");
   document.querySelectorAll(".trace-step").forEach((step) => renderTrace(step.dataset.stage));
+  renderProviderOptions();
+  updateAPIKeyHint();
+  toggleAPIKeyButton.textContent = apiKeyInput.type === "password" ? text("showSecret") : text("hideSecret");
 }
 
 function setBusy(value) {
@@ -192,6 +315,148 @@ function setBusy(value) {
   input.disabled = value;
   sendButton.disabled = value;
   newChatButton.disabled = value;
+  settingsButton.disabled = value || settingsBusy;
+}
+
+function setSettingsBusy(value) {
+  settingsBusy = value;
+  settingsButton.disabled = value || busy;
+  settingsCloseButton.disabled = value;
+  settingsCancelButton.disabled = value;
+  testSettingsButton.disabled = value;
+  saveSettingsButton.disabled = value;
+  providerSelect.disabled = value;
+  updateProviderFields(false);
+}
+
+function setSettingsStatus(message, isError = false) {
+  settingsStatus.textContent = message || "";
+  settingsStatus.classList.toggle("error", isError);
+}
+
+function updateProviderFields(applyPreset) {
+  const preset = settingsData?.presets?.find((item) => item.id === providerSelect.value);
+  if (applyPreset && preset && preset.id !== "demo" && preset.id !== "custom") {
+    baseURLInput.value = preset.base_url || "";
+    modelNameInput.value = preset.model_name || "";
+    apiKeyInput.value = "";
+    clearAPIKeyInput.checked = false;
+  }
+  providerFields.disabled = settingsBusy || providerSelect.value === "demo";
+  updateAPIKeyHint();
+}
+
+function populateModelSettings(payload) {
+  settingsData = payload;
+  const current = payload.current;
+  renderProviderOptions(current.provider);
+  baseURLInput.value = current.base_url || "";
+  modelNameInput.value = current.model_name || "";
+  apiKeyInput.value = "";
+  apiKeyInput.type = "password";
+  clearAPIKeyInput.checked = false;
+  temperatureInput.value = String(current.temperature ?? 0.2);
+  timeoutInput.value = String(current.timeout_seconds ?? 90);
+  retriesInput.value = String(current.max_retries ?? 1);
+  settingsFileName.textContent = current.settings_file || "openkitty-light-settings.local.yaml";
+  const preset = payload.presets.find((item) => item.id === current.provider);
+  currentModelLabel.textContent = current.demo
+    ? providerLabel(payload.presets.find((item) => item.id === "demo") || { id: "demo", name: "Demo" })
+    : `${preset ? providerLabel(preset) : current.provider} · ${current.model_name}`;
+  updateProviderFields(false);
+  applyLocale();
+}
+
+function collectModelSettings() {
+  return {
+    provider: providerSelect.value,
+    demo: providerSelect.value === "demo",
+    base_url: baseURLInput.value.trim(),
+    model_name: modelNameInput.value.trim(),
+    api_key: apiKeyInput.value.trim(),
+    clear_api_key: clearAPIKeyInput.checked,
+    temperature: Number(temperatureInput.value),
+    timeout_seconds: Number(timeoutInput.value),
+    max_retries: Number(retriesInput.value),
+  };
+}
+
+async function requestJSON(url, options = {}) {
+  const response = await fetch(url, options);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `${text("requestFailed")}: ${response.status}`);
+  }
+  return payload;
+}
+
+async function loadModelSettings() {
+  setSettingsStatus(text("loadingSettings"));
+  try {
+    const payload = await requestJSON("/api/model-settings");
+    populateModelSettings(payload);
+    setSettingsStatus("");
+  } catch (error) {
+    setSettingsStatus(`${text("settingsLoadFailed")}: ${error instanceof Error ? error.message : text("requestFailed")}`, true);
+  }
+}
+
+function openModelSettings() {
+  if (busy || settingsBusy) return;
+  if (typeof settingsDialog.showModal === "function") settingsDialog.showModal();
+  else settingsDialog.setAttribute("open", "");
+  loadModelSettings().then(() => providerSelect.focus());
+}
+
+function closeModelSettings() {
+  if (settingsBusy) return;
+  apiKeyInput.value = "";
+  apiKeyInput.type = "password";
+  if (typeof settingsDialog.close === "function") settingsDialog.close();
+  else settingsDialog.removeAttribute("open");
+  settingsButton.focus();
+}
+
+async function testModelSettings() {
+  if (settingsBusy) return;
+  if (!settingsForm.reportValidity()) return;
+  setSettingsBusy(true);
+  setSettingsStatus(text("testingConnection"));
+  try {
+    await requestJSON("/api/model-settings/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collectModelSettings()),
+    });
+    setSettingsStatus(text("connectionPassed"));
+  } catch (error) {
+    setSettingsStatus(error instanceof Error ? error.message : text("requestFailed"), true);
+  } finally {
+    setSettingsBusy(false);
+  }
+}
+
+async function applyModelSettings() {
+  if (settingsBusy) return;
+  setSettingsBusy(true);
+  setSettingsStatus(text("applyingSettings"));
+  try {
+    const payload = await requestJSON("/api/model-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collectModelSettings()),
+    });
+    settingsData.current = payload.current;
+    populateModelSettings(settingsData);
+    await startNewConversation(false);
+    await refreshHealth();
+    setSettingsStatus(text("settingsApplied"));
+  } catch (error) {
+    setSettingsStatus(error instanceof Error ? error.message : text("requestFailed"), true);
+  } finally {
+    apiKeyInput.value = "";
+    setSettingsBusy(false);
+  }
 }
 
 async function streamChat(message, target) {
@@ -271,7 +536,7 @@ languageToggle.addEventListener("click", () => {
   input.focus();
 });
 
-newChatButton.addEventListener("click", async () => {
+async function startNewConversation(resetRemote = true) {
   if (busy) return;
   const oldSession = sessionID;
   sessionID = window.crypto?.randomUUID?.() || `session-${Date.now()}`;
@@ -279,29 +544,64 @@ newChatButton.addEventListener("click", async () => {
   emptyState.classList.remove("hidden");
   resetTrace();
   input.focus();
-  await fetch("/api/reset", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: oldSession }),
-  }).catch(() => {});
+  if (resetRemote) {
+    await fetch("/api/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: oldSession }),
+    }).catch(() => {});
+  }
+}
+
+newChatButton.addEventListener("click", () => startNewConversation(true));
+
+settingsButton.addEventListener("click", openModelSettings);
+settingsCloseButton.addEventListener("click", closeModelSettings);
+settingsCancelButton.addEventListener("click", closeModelSettings);
+providerSelect.addEventListener("change", () => updateProviderFields(true));
+testSettingsButton.addEventListener("click", testModelSettings);
+settingsForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  applyModelSettings();
 });
 
-applyLocale();
-fetch("/api/health")
-  .then((response) => {
-    if (!response.ok) throw new Error("offline");
-    return response.json();
-  })
-  .then((health) => {
+toggleAPIKeyButton.addEventListener("click", () => {
+  apiKeyInput.type = apiKeyInput.type === "password" ? "text" : "password";
+  toggleAPIKeyButton.textContent = apiKeyInput.type === "password" ? text("showSecret") : text("hideSecret");
+  apiKeyInput.focus();
+});
+
+settingsDialog.addEventListener("cancel", (event) => {
+  if (settingsBusy) {
+    event.preventDefault();
+    return;
+  }
+  apiKeyInput.value = "";
+  apiKeyInput.type = "password";
+});
+
+settingsDialog.addEventListener("click", (event) => {
+  if (event.target !== settingsDialog || settingsBusy) return;
+  const rect = settingsDialog.getBoundingClientRect();
+  const inside = event.clientX >= rect.left && event.clientX <= rect.right &&
+    event.clientY >= rect.top && event.clientY <= rect.bottom;
+  if (!inside) closeModelSettings();
+});
+
+async function refreshHealth() {
+  try {
+    const health = await requestJSON("/api/health");
     online = true;
     connectionLabel = `${health.mode} · ${health.model}`;
     connection.classList.remove("offline");
     connection.title = connectionLabel;
-  })
-  .catch(() => {
+  } catch (_) {
     online = false;
     connection.classList.add("offline");
     connection.title = text("offline");
-  });
+  }
+}
 
+applyLocale();
+refreshHealth();
 input.focus();

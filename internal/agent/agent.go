@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 type Agent struct {
+	modelMu            sync.RWMutex
 	model              Model
 	tools              *Registry
 	sessions           *sessionStore
@@ -74,6 +76,22 @@ func (a *Agent) Reset(sessionID string) {
 	a.sessions.reset(strings.TrimSpace(sessionID))
 }
 
+// SetModel switches future turns to a new model and clears existing sessions so
+// conversation history from one provider is never continued by another.
+// Turns already in progress keep the model snapshot they started with.
+func (a *Agent) SetModel(model Model) {
+	a.modelMu.Lock()
+	a.model = model
+	a.modelMu.Unlock()
+	a.sessions.resetAll()
+}
+
+func (a *Agent) currentModel() Model {
+	a.modelMu.RLock()
+	defer a.modelMu.RUnlock()
+	return a.model
+}
+
 // Run is the complete agent loop: add input, ask the model, execute requested
 // tools, feed results back to the model, and stop at a normal assistant reply.
 func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFunc) (string, error) {
@@ -81,7 +99,8 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 	if input == "" {
 		return "", errors.New("message is empty")
 	}
-	if a.model == nil {
+	model := a.currentModel()
+	if model == nil {
 		return "", errors.New("model is not configured")
 	}
 	if strings.TrimSpace(sessionID) == "" {
@@ -98,7 +117,7 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 
 	for step := 0; step < a.maxSteps; step++ {
 		emit(trace, TraceEvent{Stage: "model", Status: "running", Detail: "模型正在判断"})
-		reply, err := a.model.Chat(ctx, a.requestMessages(working, false), a.tools.Specs())
+		reply, err := model.Chat(ctx, a.requestMessages(working, false), a.tools.Specs())
 		if err != nil {
 			emit(trace, TraceEvent{Stage: "model", Status: "error", Detail: err.Error()})
 			return "", fmt.Errorf("model call: %w", err)
@@ -150,7 +169,7 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 		}
 	}
 
-	return a.finalizeAfterLimit(ctx, s, working, trace)
+	return a.finalizeAfterLimit(ctx, model, s, working, trace)
 }
 
 const finalizationInstruction = "本轮工具调用次数已用完。请根据已有工具结果直接回答，不要再调用工具。"
@@ -167,12 +186,13 @@ func (a *Agent) requestMessages(working []Message, final bool) []Message {
 
 func (a *Agent) finalizeAfterLimit(
 	ctx context.Context,
+	model Model,
 	s *session,
 	working []Message,
 	trace TraceFunc,
 ) (string, error) {
 	emit(trace, TraceEvent{Stage: "model", Status: "running", Detail: "达到步骤上限，正在生成最终回复"})
-	reply, err := a.model.Chat(ctx, a.requestMessages(working, true), nil)
+	reply, err := model.Chat(ctx, a.requestMessages(working, true), nil)
 	if err == nil && len(reply.ToolCalls) > 0 {
 		err = errors.New("model requested another tool during finalization")
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/niqinggood/openkitty-light/internal/agent"
 	"github.com/niqinggood/openkitty-light/internal/channel"
 	"github.com/niqinggood/openkitty-light/internal/config"
+	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 	"github.com/niqinggood/openkitty-light/internal/provider"
 	"github.com/niqinggood/openkitty-light/internal/server"
 	toolkit "github.com/niqinggood/openkitty-light/internal/tools"
@@ -35,9 +36,14 @@ func main() {
 		configPath = flag.Arg(0)
 	}
 
-	cfg, err := config.Load(configPath)
+	loadedConfig, err := config.LoadWithSource(configPath)
 	if err != nil {
 		log.Fatal(err)
+	}
+	cfg := loadedConfig.Config
+	configPath = loadedConfig.BasePath
+	if loadedConfig.UsedLegacy {
+		log.Printf("Deprecated config filename %s detected; rename it to %s", config.LegacyDefaultPath, config.DefaultPath)
 	}
 	runMode := cfg.Mode()
 	if *mode != "" {
@@ -97,6 +103,7 @@ func main() {
 		MaxHistory:         cfg.Agent.MemoryWindow,
 		MaxToolResultChars: cfg.Agent.MaxToolResultChars,
 	})
+	modelController := modelsettings.New(runner, cfg, loadedConfig.SettingsPath)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -117,7 +124,7 @@ func main() {
 		}
 		return
 	}
-	if err := runWeb(ctx, cfg.Gateway.ListenAddr, runner, modelMode, modelName); err != nil {
+	if err := runWeb(ctx, cfg.Gateway.ListenAddr, runner, modelController, modelMode, modelName); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -148,8 +155,19 @@ func startChannels(ctx context.Context, cfg config.Config, runner *agent.Agent) 
 	}
 }
 
-func runWeb(ctx context.Context, addr string, runner *agent.Agent, mode, modelName string) error {
-	app := server.New(runner, server.Config{Mode: mode, ModelName: modelName})
+func runWeb(
+	ctx context.Context,
+	addr string,
+	runner *agent.Agent,
+	modelController *modelsettings.Controller,
+	mode string,
+	modelName string,
+) error {
+	app := server.New(runner, server.Config{
+		Mode:          mode,
+		ModelName:     modelName,
+		ModelSettings: modelController,
+	})
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           app.Handler(),
