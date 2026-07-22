@@ -86,7 +86,9 @@ func TestAgentKeepsAndResetsSessionHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runner.Reset("same")
+	if err := runner.Reset("same"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := runner.Run(context.Background(), "same", "three", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +124,9 @@ func TestSetModelSwitchesFutureTurnsAndClearsSessions(t *testing.T) {
 		}
 	}
 
-	runner.SetModel(newModel)
+	if err := runner.SetModel(newModel); err != nil {
+		t.Fatal(err)
+	}
 	if sessions := runner.Status().Sessions; sessions != 0 {
 		t.Fatalf("sessions after model switch = %d, want 0", sessions)
 	}

@@ -46,6 +46,7 @@ type AgentConfig struct {
 	MaxSteps           int      `yaml:"max_steps"`
 	MemoryWindow       int      `yaml:"memory_window"`
 	MaxToolResultChars int      `yaml:"max_tool_result_chars"`
+	SessionDir         string   `yaml:"session_dir"`
 	EnabledTools       []string `yaml:"enabled_tools"`
 	EnabledSkills      []string `yaml:"enabled_skills"`
 }
@@ -78,6 +79,7 @@ func Default() Config {
 			MaxSteps:           4,
 			MemoryWindow:       24,
 			MaxToolResultChars: 12000,
+			SessionDir:         ".openkitty-light/sessions",
 			EnabledTools:       []string{"weather", "search", "datetime", "calculator"},
 			EnabledSkills:      []string{"daily-assistant"},
 		},

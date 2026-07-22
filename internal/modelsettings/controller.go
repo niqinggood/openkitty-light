@@ -2,8 +2,10 @@ package modelsettings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -112,16 +114,68 @@ func (c *Controller) Apply(ctx context.Context, input Input) (Settings, error) {
 			return Settings{}, fmt.Errorf("connection test failed: %w", err)
 		}
 	}
+	previousSettings, err := captureSettingsFile(c.settingsPath)
+	if err != nil {
+		return Settings{}, err
+	}
 	if err := appconfig.SaveModelSettings(c.settingsPath, next.Agent.Demo, next.Model); err != nil {
 		return Settings{}, err
 	}
 	if c.runner != nil {
-		c.runner.SetModel(model)
+		if err := c.runner.SetModel(model); err != nil {
+			switchErr := fmt.Errorf("switch model: %w", err)
+			if rollbackErr := previousSettings.restore(c.settingsPath); rollbackErr != nil {
+				return Settings{}, errors.Join(switchErr, fmt.Errorf("restore previous model settings: %w", rollbackErr))
+			}
+			return Settings{}, switchErr
+		}
 	}
 	c.configMu.Lock()
 	c.config = next
 	c.configMu.Unlock()
 	return settingsFromConfig(next, c.settingsPath), nil
+}
+
+type settingsFileSnapshot struct {
+	exists bool
+	data   []byte
+}
+
+func captureSettingsFile(path string) (settingsFileSnapshot, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return settingsFileSnapshot{}, nil
+	}
+	if err != nil {
+		return settingsFileSnapshot{}, fmt.Errorf("read previous model settings: %w", err)
+	}
+	return settingsFileSnapshot{exists: true, data: data}, nil
+}
+
+func (s settingsFileSnapshot) restore(path string) error {
+	if !s.exists {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(s.data); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 func (c *Controller) resolve(input Input) (appconfig.Config, agent.Model, error) {

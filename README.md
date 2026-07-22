@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="internal/server/static/brand.png" width="92" alt="OpenKitty Light logo">
+  <img src="internal/server/static/brand.png" width="120" alt="OpenKitty Light logo">
 </p>
 
 <h1 align="center">OpenKitty Light</h1>
@@ -60,7 +60,7 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 | 👀 可观察调度 | Web 和 CLI 展示输入、模型判断、工具执行、最终回复 |
 | 💬 多种使用入口 | Web、交互式 CLI、单次 CLI、同步 JSON API、飞书/QQ |
 | 🔌 Web 模型配置 | 在浏览器中测试并热切换常用供应商或自定义 OpenAI-compatible 接口 |
-| 🧵 会话隔离 | 每个 `session_id` 独立保存有限上下文，同一会话串行执行 |
+| 🧵 可恢复会话 | 每个 `session_id` 独立保存有限上下文；默认以脱敏 JSONL 落盘，刷新或重启后恢复 |
 | 🛡️ 基础护栏 | 本机监听、严格 YAML、超时、有限重试、参数校验、结果截断 |
 | 📦 单二进制 | Web 静态资源通过 `embed` 打包，不需要 Node.js 或前端构建 |
 
@@ -74,7 +74,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-浏览器打开 <http://localhost:8090>，然后试试：
+程序会尝试自动打开浏览器。如果 `8090` 已被占用，会依次尝试 `8091`、`8092`……并在终端打印最终网址。浏览器会记住当前 `session_id`，刷新页面或重启服务后仍能恢复最近对话。打开页面后试试：
 
 ```text
 杭州今天天气怎么样？
@@ -221,11 +221,12 @@ sequenceDiagram
 | 2 | [`cmd/openkitty-light/main.go`](cmd/openkitty-light/main.go) | 模型、工具、Channel 和入口如何组装 |
 | 3 | [`internal/agent/types.go`](internal/agent/types.go) | Model、Tool、Message 的最小接口边界 |
 | 4 | [`internal/agent/agent.go`](internal/agent/agent.go) | tool calling 主循环与步骤上限 |
-| 5 | [`internal/agent/registry.go`](internal/agent/registry.go) | 工具注册、参数转换与错误处理 |
-| 6 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | HTTP 模型适配、重试与思考块过滤 |
-| 7 | [`internal/server/server.go`](internal/server/server.go) | 同一个 Agent 如何服务 Web 与 JSON API |
-| 8 | [`internal/channel/`](internal/channel/) | 飞书/QQ 如何复用相同入口 |
-| 9 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | Skill 如何作为可读提示词模块注入上下文 |
+| 5 | [`internal/agent/session.go`](internal/agent/session.go) | 会话锁、脱敏 JSONL、崩溃恢复与重置 |
+| 6 | [`internal/agent/registry.go`](internal/agent/registry.go) | 工具注册、参数转换与错误处理 |
+| 7 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | HTTP 模型适配、重试与思考块过滤 |
+| 8 | [`internal/server/server.go`](internal/server/server.go) | 同一个 Agent 如何服务 Web 与 JSON API |
+| 9 | [`internal/channel/`](internal/channel/) | 飞书/QQ 如何复用相同入口 |
+| 10 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | Skill 如何作为可读提示词模块注入上下文 |
 
 进一步阅读：
 
@@ -284,7 +285,7 @@ channels:
 
 | Light 不包含 | 真正上线通常需要 |
 | --- | --- |
-| 持久记忆和数据库 | Redis/PostgreSQL、迁移、过期、隐私治理 |
+| 自动长期记忆和共享数据库 | Redis/PostgreSQL、摘要提炼、迁移、过期、隐私治理 |
 | 多 Agent、Goal、Cron | 任务状态机、取消、恢复、幂等、告警 |
 | shell、文件写入和浏览器工具 | 沙箱、审批、权限、审计、Prompt Injection 防护 |
 | 多模型 fallback | 成本路由、熔断、配额、质量评估 |

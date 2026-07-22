@@ -27,6 +27,7 @@ type Options struct {
 	MaxSteps           int
 	MaxHistory         int
 	MaxToolResultChars int
+	SessionDir         string
 }
 
 func New(model Model, tools *Registry, options Options) *Agent {
@@ -48,7 +49,7 @@ func New(model Model, tools *Registry, options Options) *Agent {
 	return &Agent{
 		model:              model,
 		tools:              tools,
-		sessions:           newSessionStore(),
+		sessions:           newSessionStore(options.SessionDir, options.MaxHistory),
 		systemPrompt:       options.SystemPrompt,
 		skills:             append([]string(nil), options.Skills...),
 		maxSteps:           options.MaxSteps,
@@ -64,6 +65,7 @@ func (a *Agent) SkillNames() []string { return append([]string(nil), a.skills...
 func (a *Agent) Status() RuntimeStatus {
 	return RuntimeStatus{
 		Sessions:           a.sessions.count(),
+		PersistentSessions: a.sessions.persistent(),
 		Tools:              a.ToolNames(),
 		Skills:             a.SkillNames(),
 		MaxSteps:           a.maxSteps,
@@ -72,24 +74,24 @@ func (a *Agent) Status() RuntimeStatus {
 	}
 }
 
-func (a *Agent) Reset(sessionID string) {
-	a.sessions.reset(strings.TrimSpace(sessionID))
+func (a *Agent) Reset(sessionID string) error {
+	return a.sessions.reset(normalizeSessionID(sessionID))
 }
 
 // SetModel switches future turns to a new model and clears existing sessions so
 // conversation history from one provider is never continued by another.
 // Turns already in progress keep the model snapshot they started with.
-func (a *Agent) SetModel(model Model) {
+func (a *Agent) SetModel(model Model) error {
+	if model == nil {
+		return errors.New("model is not configured")
+	}
 	a.modelMu.Lock()
+	defer a.modelMu.Unlock()
+	if err := a.sessions.resetAll(); err != nil {
+		return fmt.Errorf("clear sessions before model switch: %w", err)
+	}
 	a.model = model
-	a.modelMu.Unlock()
-	a.sessions.resetAll()
-}
-
-func (a *Agent) currentModel() Model {
-	a.modelMu.RLock()
-	defer a.modelMu.RUnlock()
-	return a.model
+	return nil
 }
 
 // Run is the complete agent loop: add input, ask the model, execute requested
@@ -99,19 +101,25 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 	if input == "" {
 		return "", errors.New("message is empty")
 	}
-	model := a.currentModel()
+	sessionID = normalizeSessionID(sessionID)
+	a.modelMu.RLock()
+	model := a.model
 	if model == nil {
+		a.modelMu.RUnlock()
 		return "", errors.New("model is not configured")
 	}
-	if strings.TrimSpace(sessionID) == "" {
-		sessionID = "default"
+	s, release, err := a.sessions.acquire(sessionID)
+	if err != nil {
+		a.modelMu.RUnlock()
+		return "", fmt.Errorf("load session: %w", err)
 	}
-
-	s := a.sessions.get(sessionID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer func() {
+		release()
+		a.modelMu.RUnlock()
+	}()
 
 	emit(trace, TraceEvent{Stage: "input", Status: "done", Detail: input})
+	baseLen := len(s.messages)
 	working := append([]Message(nil), s.messages...)
 	working = append(working, Message{Role: "user", Content: input})
 
@@ -131,8 +139,12 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 				return "", errors.New("model returned an empty reply")
 			}
 			emit(trace, TraceEvent{Stage: "model", Status: "done", Detail: "已生成回复"})
+			if err := a.commitSessionTurn(sessionID, s, working, baseLen); err != nil {
+				wrapped := fmt.Errorf("persist session: %w", err)
+				emit(trace, TraceEvent{Stage: "reply", Status: "error", Detail: wrapped.Error()})
+				return "", wrapped
+			}
 			emit(trace, TraceEvent{Stage: "reply", Status: "done", Detail: answer})
-			s.messages = trimHistory(working, a.maxHistory)
 			return answer, nil
 		}
 
@@ -169,7 +181,7 @@ func (a *Agent) Run(ctx context.Context, sessionID, input string, trace TraceFun
 		}
 	}
 
-	return a.finalizeAfterLimit(ctx, model, s, working, trace)
+	return a.finalizeAfterLimit(ctx, model, sessionID, s, working, baseLen, trace)
 }
 
 const finalizationInstruction = "本轮工具调用次数已用完。请根据已有工具结果直接回答，不要再调用工具。"
@@ -187,8 +199,10 @@ func (a *Agent) requestMessages(working []Message, final bool) []Message {
 func (a *Agent) finalizeAfterLimit(
 	ctx context.Context,
 	model Model,
+	sessionID string,
 	s *session,
 	working []Message,
+	baseLen int,
 	trace TraceFunc,
 ) (string, error) {
 	emit(trace, TraceEvent{Stage: "model", Status: "running", Detail: "达到步骤上限，正在生成最终回复"})
@@ -208,10 +222,49 @@ func (a *Agent) finalizeAfterLimit(
 	}
 
 	working = append(working, Message{Role: "assistant", Content: answer})
-	s.messages = trimHistory(working, a.maxHistory)
+	if err := a.commitSessionTurn(sessionID, s, working, baseLen); err != nil {
+		wrapped := fmt.Errorf("persist session: %w", err)
+		emit(trace, TraceEvent{Stage: "reply", Status: "error", Detail: wrapped.Error()})
+		return "", wrapped
+	}
 	emit(trace, TraceEvent{Stage: "model", Status: "done", Detail: "已生成收尾回复"})
 	emit(trace, TraceEvent{Stage: "reply", Status: "done", Detail: answer})
 	return answer, nil
+}
+
+func (a *Agent) commitSessionTurn(sessionID string, s *session, working []Message, baseLen int) error {
+	if err := a.sessions.appendTurn(sessionID, working[baseLen:]); err != nil {
+		return err
+	}
+	s.messages = trimHistory(working, a.maxHistory)
+	return nil
+}
+
+// History returns only user-visible messages. Tool arguments, tool results,
+// prompts, and secrets are intentionally excluded from this local UI API.
+func (a *Agent) History(sessionID string) ([]SessionMessage, error) {
+	s, release, err := a.sessions.acquire(normalizeSessionID(sessionID))
+	if err != nil {
+		return nil, fmt.Errorf("load session: %w", err)
+	}
+	defer release()
+	history := make([]SessionMessage, 0, len(s.messages))
+	for _, message := range s.messages {
+		visible := message.Role == "user" || (message.Role == "assistant" && len(message.ToolCalls) == 0)
+		if !visible || strings.TrimSpace(message.Content) == "" {
+			continue
+		}
+		history = append(history, SessionMessage{Role: message.Role, Content: redactText(message.Content)})
+	}
+	return history, nil
+}
+
+func normalizeSessionID(sessionID string) string {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return "default"
+	}
+	return sessionID
 }
 
 func limitToolResult(value string, maxChars int) (string, bool) {

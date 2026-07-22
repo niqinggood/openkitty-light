@@ -5,6 +5,7 @@
 opnkitty-light-config.local.yaml
 openkitty-light-config.local.yaml
 openkitty-light-settings.local.yaml
+.openkitty-light/
 
 # Go build output
 /bin/

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="internal/server/static/brand.png" width="92" alt="OpenKitty Light logo">
+  <img src="internal/server/static/brand.png" width="120" alt="OpenKitty Light logo">
 </p>
 
 <h1 align="center">OpenKitty Light</h1>
@@ -51,7 +51,7 @@ The project is currently around 3,000 lines of Go. The default demo mode needs n
 | Observable execution | Web and CLI expose input, model, tool, and reply trace events |
 | Multiple entry points | Web, interactive CLI, one-shot CLI, JSON APIs, Feishu, and QQ |
 | Web model settings | Test and hot-switch common providers or a custom OpenAI-compatible endpoint in the browser |
-| Session isolation | Each `session_id` has a separate in-memory context and serial turn execution |
+| Recoverable sessions | Each `session_id` has isolated bounded context; redacted JSONL restores it after a refresh or restart |
 | Basic guardrails | Local-only default bind, strict YAML, timeouts, bounded retries, validation, and result limits |
 | Single binary | Web assets and the built-in skill are packaged with Go `embed` |
 
@@ -65,7 +65,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-Open <http://localhost:8090> and try either language:
+The app tries to open your browser automatically. If `8090` is occupied, it tries `8091`, `8092`, and so on, then prints the final URL in the terminal. The browser remembers the current `session_id`, so recent messages return after a refresh or service restart. Once the page opens, try either language:
 
 ```text
 What's the weather in Hangzhou?
@@ -109,7 +109,7 @@ curl -X POST http://127.0.0.1:8090/api/chat/sync \
   -d '{"session_id":"demo-1","message":"Calculate (12.5 + 7.5) * 3"}'
 ```
 
-The response contains both `reply` and structured `trace`. See [HTTP API](docs/http-api.md) for the NDJSON endpoint, reset endpoint, and health check.
+The response contains both `reply` and structured `trace`. See [HTTP API](docs/http-api.md) for streaming, history, reset, and health endpoints.
 
 ## Use a real model
 
@@ -204,6 +204,7 @@ agent:
 | [`cmd/openkitty-light/main.go`](cmd/openkitty-light/main.go) | Startup and dependency assembly |
 | [`internal/agent/types.go`](internal/agent/types.go) | Minimal Model, Tool, Message, and trace contracts |
 | [`internal/agent/agent.go`](internal/agent/agent.go) | The complete tool-calling loop |
+| [`internal/agent/session.go`](internal/agent/session.go) | Session locks, redacted JSONL, crash recovery, and reset |
 | [`internal/agent/registry.go`](internal/agent/registry.go) | Tool registration and execution boundary |
 | [`skills/embed.go`](skills/embed.go) | Built-in Skill loading and prompt composition |
 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | OpenAI-compatible HTTP adapter |
@@ -215,7 +216,7 @@ For a complete source walkthrough, see [Code Walkthrough](docs/code-walkthrough.
 
 ## What is intentionally left out
 
-- Persistent sessions and long-term memory
+- Automatic long-term memory and shared/database-backed sessions
 - Cron, goals, and multi-agent orchestration
 - Shell and filesystem write tools
 - Dynamic MCP or Skill marketplaces

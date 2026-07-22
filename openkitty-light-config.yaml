@@ -18,6 +18,8 @@ agent:
   max_steps: 4
   memory_window: 24
   max_tool_result_chars: 12000
+  # Relative paths are resolved from this config file. Set to "" to keep sessions in memory only.
+  session_dir: ".openkitty-light/sessions"
   enabled_tools:
     - weather
     - search

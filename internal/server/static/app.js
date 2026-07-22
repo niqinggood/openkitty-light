@@ -148,7 +148,32 @@ const copy = {
   },
 };
 
-let sessionID = window.crypto?.randomUUID?.() || `session-${Date.now()}`;
+const sessionStorageKey = "openkitty-light-session-id";
+
+function createSessionID() {
+  return window.crypto?.randomUUID?.() || `session-${Date.now()}`;
+}
+
+function loadSessionID() {
+  try {
+    const stored = localStorage.getItem(sessionStorageKey)?.trim();
+    if (stored && Array.from(stored).length <= 256) return stored;
+  } catch (_) {
+    // Storage can be unavailable in hardened/private browser contexts.
+  }
+  return createSessionID();
+}
+
+function saveSessionID() {
+  try {
+    localStorage.setItem(sessionStorageKey, sessionID);
+  } catch (_) {
+    // The in-memory session still works when storage is unavailable.
+  }
+}
+
+let sessionID = loadSessionID();
+saveSessionID();
 let busy = false;
 let locale = localStorage.getItem("openkitty-light-locale") || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en");
 let online = false;
@@ -481,7 +506,10 @@ async function streamChat(message, target) {
     for (const line of lines) {
       if (!line.trim()) continue;
       const event = JSON.parse(line);
-      if (event.type === "session") sessionID = event.session_id;
+      if (event.type === "session") {
+        sessionID = event.session_id;
+        saveSessionID();
+      }
       if (event.type === "trace") updateTrace(event.trace);
       if (event.type === "reply") target.body.textContent = event.reply;
       if (event.type === "error") throw new Error(event.error);
@@ -539,7 +567,8 @@ languageToggle.addEventListener("click", () => {
 async function startNewConversation(resetRemote = true) {
   if (busy) return;
   const oldSession = sessionID;
-  sessionID = window.crypto?.randomUUID?.() || `session-${Date.now()}`;
+  sessionID = createSessionID();
+  saveSessionID();
   messages.querySelectorAll(".message").forEach((item) => item.remove());
   emptyState.classList.remove("hidden");
   resetTrace();
@@ -550,6 +579,24 @@ async function startNewConversation(resetRemote = true) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: oldSession }),
     }).catch(() => {});
+  }
+}
+
+async function restoreSession() {
+  const restoringSession = sessionID;
+  setBusy(true);
+  try {
+    const payload = await requestJSON(`/api/session?session_id=${encodeURIComponent(restoringSession)}`);
+    if (sessionID !== restoringSession || payload.session_id !== restoringSession) return;
+    (payload.messages || []).forEach((message) => {
+      if ((message.role === "user" || message.role === "assistant") && message.content) {
+        addMessage(message.role, message.content);
+      }
+    });
+  } catch (_) {
+    // A missing or unreadable history must not prevent starting a new chat.
+  } finally {
+    setBusy(false);
   }
 }
 
@@ -604,4 +651,4 @@ async function refreshHealth() {
 
 applyLocale();
 refreshHealth();
-input.focus();
+restoreSession().finally(() => input.focus());

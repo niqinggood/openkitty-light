@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,23 @@ func TestWebUIContainsBilingualControls(t *testing.T) {
 	for _, wanted := range []string{"language-toggle", `data-i18n="newChat"`, "settings-button", "model-settings-dialog", "OpenKitty Light"} {
 		if !strings.Contains(body, wanted) {
 			t.Fatalf("index is missing %q", wanted)
+		}
+	}
+}
+
+func TestWebUIRestoresStoredSession(t *testing.T) {
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{})
+	request := httptest.NewRequest(http.MethodGet, "/app.js", nil)
+	response := httptest.NewRecorder()
+	New(runner, Config{Mode: "demo", ModelName: "demo"}).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d", response.Code)
+	}
+	body := response.Body.String()
+	for _, wanted := range []string{"openkitty-light-session-id", "/api/session?session_id=", "restoreSession()"} {
+		if !strings.Contains(body, wanted) {
+			t.Fatalf("app.js is missing %q", wanted)
 		}
 	}
 }
@@ -106,6 +124,44 @@ func TestChatSyncReturnsReplyTraceAndSession(t *testing.T) {
 	}
 	if payload.SessionID == "" || payload.Reply == "" || len(payload.Trace) < 3 {
 		t.Fatalf("unexpected response: %#v", payload)
+	}
+}
+
+func TestSessionHistoryRestoresFromDisk(t *testing.T) {
+	directory := t.TempDir()
+	first := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{SessionDir: directory})
+	if _, err := first.Run(context.Background(), "browser-session", "hello", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{SessionDir: directory})
+	request := httptest.NewRequest(http.MethodGet, "/api/session?session_id=browser-session", nil)
+	response := httptest.NewRecorder()
+	New(restarted, Config{Mode: "demo", ModelName: "demo"}).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var payload struct {
+		SessionID string                 `json:"session_id"`
+		Messages  []agent.SessionMessage `json:"messages"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.SessionID != "browser-session" || len(payload.Messages) != 2 ||
+		payload.Messages[0].Role != "user" || payload.Messages[0].Content != "hello" ||
+		payload.Messages[1].Role != "assistant" {
+		t.Fatalf("unexpected history: %#v", payload)
+	}
+}
+
+func TestSessionHistoryValidatesSessionID(t *testing.T) {
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{})
+	request := httptest.NewRequest(http.MethodGet, "/api/session", nil)
+	response := httptest.NewRecorder()
+	New(runner, Config{Mode: "demo", ModelName: "demo"}).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "session_id is required") {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
 }
 

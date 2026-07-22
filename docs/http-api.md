@@ -19,6 +19,7 @@ GET /api/health
   "skills": ["daily-assistant"],
   "agent": {
     "sessions": 1,
+    "persistent_sessions": true,
     "tools": ["calculator", "datetime", "search", "weather"],
     "skills": ["daily-assistant"],
     "max_steps": 4,
@@ -44,7 +45,7 @@ Content-Type: application/json
 }
 ```
 
-`session_id` 可以省略，服务会生成一个并在响应中返回。相同 ID 会复用当前进程内的有限历史。
+`session_id` 可以省略，服务会生成一个并在响应中返回。相同 ID 会复用有限历史；默认配置下，成功完成的回合会保存到本机 JSONL，并在进程重启后按需恢复。
 
 ```json
 {
@@ -86,6 +87,24 @@ Content-Type: application/x-ndjson; charset=utf-8
 
 若运行失败，最后一行是 `{"type":"error","error":"..."}`。Web UI 使用的就是这个接口。
 
+## 读取可见会话历史
+
+```http
+GET /api/session?session_id=client-a
+```
+
+```json
+{
+  "session_id": "client-a",
+  "messages": [
+    {"role": "user", "content": "杭州天气怎么样？"},
+    {"role": "assistant", "content": "杭州当前 28°C，多云。"}
+  ]
+}
+```
+
+这个接口只返回经过再次脱敏的 `user` / `assistant` 可见文本，不返回 system prompt、工具参数或原始 tool result。Web 页面用它在刷新后还原消息列表。
+
 ## 清空会话
 
 ```http
@@ -102,6 +121,8 @@ Content-Type: application/json
 ```json
 {"ok":true}
 ```
+
+重置会同时清除内存上下文和该 ID 的本机会话文件。
 
 ## 模型设置
 
@@ -151,8 +172,9 @@ curl -X PUT http://127.0.0.1:8090/api/model-settings \
 ## 限制与安全边界
 
 - 请求体最多 64 KiB，单条消息最多 4,000 个 Unicode 字符。
-- Session 只保存在当前进程内存中，重启后不会恢复。
+- 默认使用单机 JSONL 恢复有限 Session；`agent.session_dir: ""` 可关闭落盘。
 - 同一个 session 串行执行，不同 session 可以并发。
+- JSONL 会遮盖常见密钥并忽略中断写入的残缺尾行，但它不是加密存储，也不提供跨机器共享。
 - 响应设置 `no-store`；Web 静态页面附带基础安全响应头。
 - 默认仅监听 `127.0.0.1`，接口没有登录和租户隔离，不要直接暴露到公网。
-- 生产环境通常还需要认证、TLS、限流、审计、持久存储和跨实例 session 管理。
+- 生产环境通常还需要认证、TLS、限流、审计、加密/数据库存储和跨实例 session 管理。

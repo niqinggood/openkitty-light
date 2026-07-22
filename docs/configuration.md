@@ -16,7 +16,7 @@ OpenKitty Light 默认读取项目根目录的 `openkitty-light-config.yaml`。�
 
 启动 Web 后点击右上角“模型”，即可选择 DeepSeek、MiniMax、OpenAI、Qwen、Kimi、Ollama，或填写自定义 OpenAI 兼容接口。页面会先实际请求一次模型；测试成功后才保存并热切换，失败不会覆盖现有配置。
 
-密钥写入主配置同目录下的 `openkitty-light-settings.local.yaml`。该文件已被 Git 忽略，程序在支持的系统上请求仅当前用户可读写的权限；设置 API 不回传密钥原文。切换模型会清空内存会话，已在进行中的请求则使用它开始时的模型完成。
+密钥写入主配置同目录下的 `openkitty-light-settings.local.yaml`。该文件已被 Git 忽略，程序在支持的系统上请求仅当前用户可读写的权限；设置 API 不回传密钥原文。切换模型会等待已在进行中的请求完成，再清空内存与本地 JSONL 会话并应用新模型。
 
 完整操作、配置优先级、回退方法和安全边界见 [Web 模型配置](web-model-settings.md)。
 
@@ -62,6 +62,7 @@ agent:
   max_steps: 4
   memory_window: 24
   max_tool_result_chars: 12000
+  session_dir: ".openkitty-light/sessions"
   enabled_tools:
     - weather
     - search
@@ -101,12 +102,13 @@ channels:
 | 路径 | 默认值 | 说明 |
 | --- | --- | --- |
 | `gateway.enabled` | `true` | `true` 启动 Web，`false` 启动 CLI |
-| `gateway.listen_addr` | `127.0.0.1:8090` | Web 监听地址，默认仅本机可访问 |
+| `gateway.listen_addr` | `127.0.0.1:8090` | Web 起始监听地址；端口占用时自动递增，默认仅本机可访问 |
 | `agent.demo` | `true` | 使用确定性教学模型，不消耗模型 API |
 | `agent.system_prompt` | 三行最小双语提示词 | 每次模型调用前加入的 system 消息，并要求跟随用户语言 |
 | `agent.max_steps` | `4` | 单轮带工具循环的最多步数，范围 1–16 |
 | `agent.memory_window` | `24` | 每个 session 保留的消息数，范围 1–200 |
 | `agent.max_tool_result_chars` | `12000` | 单个 tool result 的字符上限，范围 256–100000 |
+| `agent.session_dir` | `.openkitty-light/sessions` | 脱敏 JSONL 会话目录；相对主配置文件解析，设为 `""` 可关闭落盘 |
 | `agent.enabled_tools` | 四个内置工具 | 工具白名单，只接受 `weather`、`search`、`datetime`、`calculator` |
 | `agent.enabled_skills` | `daily-assistant` | 启动时加载并追加到 system context 的内置 Skill 白名单 |
 | `model.type` | `openai_compatible` | 当前唯一模型协议适配器 |
@@ -123,6 +125,8 @@ channels:
 | `channels[].config` | 无 | 当前包含 `app_id` 与 `app_secret` |
 
 `memory_window` 统计的是消息，不是对话轮数。一次工具调用通常会产生 assistant tool-call 和 tool result 两条额外消息。
+
+会话只在一轮成功完成后追加到 `session_dir`，文件名使用 `session_id` 的 SHA-256 摘要，不直接暴露原始 ID。写盘前会遮盖常见 API Key、Bearer Token、JWT、密码和私钥；服务启动后按需加载最近 `memory_window` 条消息。Web 会把当前会话 ID 保存在浏览器本地，刷新或重启服务后恢复可见的用户/助手消息。残缺的最后一条 JSONL 会被视为中断写入并修复，`/api/reset`、CLI `/new` 或切换模型会同步删除相应记录。目录已由 `.gitignore` 排除，但它仍可能包含聊天内容，不应公开上传。
 
 当带工具循环耗尽 `max_steps` 时，Agent 会再发起一次不提供工具定义的收尾请求。这个请求不再执行工具，只让模型根据已有结果生成最终答复。
 

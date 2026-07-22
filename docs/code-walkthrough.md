@@ -20,7 +20,8 @@ internal/
 │  ├─ types.go             Model / Tool / Message 等最小接口
 │  ├─ agent.go             唯一的模型—工具调度循环
 │  ├─ registry.go          工具注册、查找、参数入口
-│  └─ session.go           内存会话与消息裁剪
+│  ├─ session.go           内存锁、脱敏 JSONL 恢复与消息裁剪
+│  └─ secrets.go           会话写盘前的常见密钥遮盖
 ├─ provider/
 │  ├─ demo.go              无密钥教学模型
 │  └─ compatible.go        OpenAI-compatible HTTP 适配器
@@ -87,7 +88,7 @@ Default()
 - 工具只接受四个内置名称、Skill 只接受 `daily-assistant`，channel 只接受 `feishu`、`qq`；
 - 非 Demo 模式必须提供模型地址、名称和密钥。
 
-Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/controller.go`](../internal/modelsettings/controller.go)先测试候选模型，再把模型字段写入 Git 忽略的 `openkitty-light-settings.local.yaml`，随后调用 `Agent.SetModel` 热切换并清空旧内存会话。完整流程见 [Web 模型配置](web-model-settings.md)。
+Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/controller.go`](../internal/modelsettings/controller.go)先测试候选模型，再把模型字段写入 Git 忽略的 `openkitty-light-settings.local.yaml`，随后调用 `Agent.SetModel` 热切换并清空旧内存与本地 JSONL 会话。完整流程见 [Web 模型配置](web-model-settings.md)。
 
 因此配置错误会在启动阶段暴露，而不是等到第一次对话时才出现难以理解的错误。
 
@@ -147,13 +148,13 @@ sequenceDiagram
     T-->>A: JSON 天气结果
     A->>M: 原 tool_call + tool result
     M-->>A: 最终自然语言答案
-    A->>S: 裁剪并保存历史
+    A->>S: 脱敏追加 JSONL，并裁剪内存历史
     A-->>E: reply + trace
 ```
 
 ### 5.1 获取并锁住当前会话
 
-`Run` 先检查输入、模型和 `session_id`，再从 Session Store 取得会话。会话锁会覆盖完整的一轮执行：
+`Run` 先检查输入、模型和 `session_id`，再从 Session Store 取得会话；首次访问某个 ID 时会按需读取本地 JSONL。会话锁会覆盖完整的一轮执行：
 
 - 相同 `session_id` 的两个请求不会交叉污染消息顺序；
 - 不同 `session_id` 仍然可以并行运行；
@@ -192,18 +193,19 @@ Registry 校验工具名和参数入口后调用真实 `Tool.Run`。工具结果
 
 ## 6. Session：短期上下文，不是长期记忆
 
-[`internal/agent/session.go`](../internal/agent/session.go)保存一个内存 map，每个 `session_id` 对应一段消息和一把锁。
+[`internal/agent/session.go`](../internal/agent/session.go)保存一个内存 map，每个 `session_id` 对应一段消息和一把锁。默认还会把成功完成的整轮对话追加到 `.openkitty-light/sessions`；文件名是 ID 的 SHA-256 摘要，原始 ID 不进入路径。
 
 保存答案前，`trimHistory` 会限制消息数量，并避免裁剪后以孤立的 `tool` 结果开头。因为没有对应的 assistant tool call，这种历史在部分模型 API 中是不合法的。
 
 当前 Session 有意保持简单：
 
-- 没有数据库或磁盘写入；
-- 进程重启后历史消失；
-- `/api/reset` 或 CLI `/new` 会删除当前会话；
+- 写盘前遮盖常见密钥，失败回合不提交；
+- 重启后按需恢复最近 `memory_window` 条消息，残缺尾行会被修复；
+- `/api/reset` 或 CLI `/new` 会删除内存与文件中的当前会话；
+- 它是单机文件实现，不支持跨实例并发共享；
 - `memory_window` 只表示近期消息数量，不会提炼用户偏好。
 
-长期记忆与持久化的扩展位置见[当前能力，以及 Cron / 长期记忆如何扩展](capabilities.md)。
+数据库会话与长期记忆的扩展位置见[当前能力，以及 Cron / 长期记忆如何扩展](capabilities.md)。
 
 ## 7. Registry：模型意图与真实执行之间的门
 
@@ -278,16 +280,14 @@ Web 与 API 在 [`internal/server/server.go`](../internal/server/server.go)，�
 它们不应该写进 `Agent.Run` 的循环内部：
 
 ```text
-Cron Scheduler ───────────────┐
-Web / CLI / Feishu / QQ ──────┼─→ Agent.Run
-                              │
-Persistent Session Store ─────┘   （替换当前内存 Store）
-             │
-             └─→ Archive / Long-term Memory Consolidator
+Cron Scheduler（未来） ───────┐
+Web / CLI / Feishu / QQ ──────┼─→ Agent.Run ─→ Local JSONL Session Store
+                              │                       │
+                              └───────────────────────┴─→ Archive / Long-term Memory（未来）
 ```
 
 - Cron 是一个新的**消息发起入口**：到时间后使用固定 `session_id` 调用 Agent，再投递结果；
-- 持久化 Session 是当前内存 Store 的替代实现；
+- 本地持久化 Session 已是 Agent 的提交与恢复底座，未来可抽象为数据库实现；
 - 长期记忆整理器读取归档、维护长期事实，再在每轮模型请求前注入有限且相关的记忆；
 - 三者都依赖明确的持久化、崩溃恢复、幂等和隐私规则。
 
@@ -301,7 +301,7 @@ Persistent Session Store ─────┘   （替换当前内存 Store）
 2. 给天气工具增加 `temperature_unit` 参数；
 3. 新增一个无外部副作用的 `time` 工具，并在 Registry 注册；
 4. 写一个实现 `Model` 接口的本地模型适配器；
-5. 把 Session Store 抽成接口，再增加 JSONL 实现；
+5. 把当前 JSONL Session Store 抽成接口，再增加 SQLite 或 Redis 实现；
 6. 最后尝试一次性定时任务，并为重复投递设计幂等键。
 
 如果能解释清楚“模型为什么不能直接执行工具”“tool result 为什么必须回填”“同一会话为什么要串行”，就已经掌握了这个最小 Agent 的主要运行逻辑。

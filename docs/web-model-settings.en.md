@@ -18,7 +18,7 @@ Open `http://127.0.0.1:8090`, then:
 4. Select **Test connection** to validate without changing the runtime;
 5. Select **Test and apply** to validate, save, and switch immediately.
 
-No restart is required after a successful switch. Existing in-memory sessions are cleared and new conversations use the new model. Requests already in progress keep the model snapshot with which they started.
+No restart is required after a successful switch. Existing in-memory and local JSONL sessions are cleared before new conversations use the new model. Requests already in progress finish before the switch is applied.
 
 ## 2. Built-in presets
 
@@ -81,7 +81,7 @@ validate fields and Base URL
   → call the candidate model
   → write the local settings file after success
   → atomically switch the Agent model
-  → clear old in-memory sessions
+  → clear old in-memory and local JSONL sessions
 ```
 
 If the connection fails, the active model and settings file remain unchanged. To return to key-free operation, select Demo and apply it.

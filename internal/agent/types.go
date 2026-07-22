@@ -4,18 +4,24 @@ import "context"
 
 // Message is the provider-neutral conversation format used by the agent loop.
 type Message struct {
-	Role       string
-	Content    string
-	ToolCalls  []ToolCall
-	ToolCallID string
-	Name       string
+	Role       string     `json:"role"`
+	Content    string     `json:"content,omitempty"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Name       string     `json:"name,omitempty"`
 }
 
 // ToolCall is a model request to execute one registered tool.
 type ToolCall struct {
-	ID        string
-	Name      string
-	Arguments any
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments any    `json:"arguments,omitempty"`
+}
+
+// SessionMessage is the safe, display-only history returned to local clients.
+type SessionMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
 }
 
 // ModelReply is one assistant turn returned by a model.
@@ -56,6 +62,7 @@ type TraceFunc func(TraceEvent)
 // It intentionally exposes limits and counts, never prompts or message content.
 type RuntimeStatus struct {
 	Sessions           int      `json:"sessions"`
+	PersistentSessions bool     `json:"persistent_sessions"`
 	Tools              []string `json:"tools"`
 	Skills             []string `json:"skills"`
 	MaxSteps           int      `json:"max_steps"`

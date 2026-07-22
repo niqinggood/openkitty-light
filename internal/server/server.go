@@ -39,6 +39,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/chat", s.handleChat)
 	mux.HandleFunc("/api/chat/sync", s.handleChatSync)
+	mux.HandleFunc("/api/session", s.handleSession)
 	mux.HandleFunc("/api/reset", s.handleReset)
 	mux.HandleFunc("/api/model-settings", s.handleModelSettings)
 	mux.HandleFunc("/api/model-settings/test", s.handleModelSettingsTest)
@@ -178,12 +179,50 @@ func readChatRequest(w http.ResponseWriter, r *http.Request) (chatRequest, bool)
 	if request.SessionID == "" {
 		request.SessionID = newSessionID()
 	}
+	if len([]rune(request.SessionID)) > 256 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id is too long (max 256 characters)"})
+		return chatRequest{}, false
+	}
 	return request, true
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent is not ready"})
+		return
+	}
+	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
+	if sessionID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id is required"})
+		return
+	}
+	if len([]rune(sessionID)) > 256 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id is too long (max 256 characters)"})
+		return
+	}
+	history, err := s.agent.History(sessionID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": sessionID,
+		"messages":   history,
+	})
 }
 
 func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent is not ready"})
 		return
 	}
 	var request struct {
@@ -193,8 +232,16 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON request"})
 		return
 	}
-	if strings.TrimSpace(request.SessionID) != "" {
-		s.agent.Reset(request.SessionID)
+	request.SessionID = strings.TrimSpace(request.SessionID)
+	if len([]rune(request.SessionID)) > 256 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session_id is too long (max 256 characters)"})
+		return
+	}
+	if request.SessionID != "" {
+		if err := s.agent.Reset(request.SessionID); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

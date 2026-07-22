@@ -147,6 +147,9 @@ func TestRepositoryConfigLoads(t *testing.T) {
 		cfg.Model.Provider != "deepseek" || cfg.Model.ModelName != "deepseek-v4-flash" {
 		t.Fatalf("unexpected safe defaults: gateway=%#v model=%#v", cfg.Gateway, cfg.Model)
 	}
+	if cfg.Agent.SessionDir != ".openkitty-light/sessions" {
+		t.Fatalf("session_dir = %q", cfg.Agent.SessionDir)
+	}
 }
 
 func TestLoadWithSourceFallsBackToLegacyDefaultFilename(t *testing.T) {

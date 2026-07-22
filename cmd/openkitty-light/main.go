@@ -7,9 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -96,12 +101,17 @@ func main() {
 	if strings.TrimSpace(basePrompt) == "" {
 		basePrompt = agent.DefaultSystemPrompt
 	}
+	sessionDir := strings.TrimSpace(cfg.Agent.SessionDir)
+	if sessionDir != "" && !filepath.IsAbs(sessionDir) {
+		sessionDir = filepath.Join(filepath.Dir(configPath), sessionDir)
+	}
 	runner := agent.New(model, registry, agent.Options{
 		SystemPrompt:       skillcatalog.AppendToPrompt(basePrompt, loadedSkills),
 		Skills:             skillcatalog.Names(loadedSkills),
 		MaxSteps:           cfg.Agent.MaxSteps,
 		MaxHistory:         cfg.Agent.MemoryWindow,
 		MaxToolResultChars: cfg.Agent.MaxToolResultChars,
+		SessionDir:         sessionDir,
 	})
 	modelController := modelsettings.New(runner, cfg, loadedConfig.SettingsPath)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -168,17 +178,25 @@ func runWeb(
 		ModelName:     modelName,
 		ModelSettings: modelController,
 	})
+	listener, listenAddr, err := listenOnAvailablePort(addr)
+	if err != nil {
+		return err
+	}
 	httpServer := &http.Server{
-		Addr:              addr,
+		Addr:              listenAddr,
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	errorsCh := make(chan error, 1)
+	webURL := displayURL(listenAddr)
 	go func() {
-		log.Printf("Web UI: %s", displayURL(addr))
-		errorsCh <- httpServer.ListenAndServe()
+		errorsCh <- httpServer.Serve(listener)
 	}()
+	log.Printf("Web UI: %s", webURL)
+	if err := openBrowser(webURL); err != nil {
+		log.Printf("Could not open the browser automatically: %v", err)
+	}
 	select {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -190,6 +208,69 @@ func runWeb(
 		}
 		return err
 	}
+}
+
+func listenOnAvailablePort(addr string) (net.Listener, string, error) {
+	host, portText, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		return nil, "", fmt.Errorf("invalid web listen address %q: %w", addr, err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 0 || port > 65535 {
+		return nil, "", fmt.Errorf("invalid web listen port %q", portText)
+	}
+
+	for candidatePort := port; candidatePort <= 65535; candidatePort++ {
+		candidateAddr := net.JoinHostPort(host, strconv.Itoa(candidatePort))
+		listener, listenErr := net.Listen("tcp", candidateAddr)
+		if listenErr == nil {
+			actualPort := listener.Addr().(*net.TCPAddr).Port
+			return listener, net.JoinHostPort(host, strconv.Itoa(actualPort)), nil
+		}
+		if !isAddressInUse(listenErr) {
+			return nil, "", fmt.Errorf("listen on %s: %w", candidateAddr, listenErr)
+		}
+		if candidatePort == 65535 {
+			return nil, "", fmt.Errorf("listen on %s: no available port after %d: %w", addr, port, listenErr)
+		}
+		log.Printf("Port %d is already in use; trying %d", candidatePort, candidatePort+1)
+	}
+
+	return nil, "", fmt.Errorf("no available web port at or after %d", port)
+}
+
+func isAddressInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	// Go's syscall.EADDRINUSE on Windows is not the WinSock error returned by
+	// net.Listen. Keep the numeric check here so this file remains portable.
+	return runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10048))
+}
+
+func openBrowser(url string) error {
+	var command string
+	var args []string
+	switch runtime.GOOS {
+	case "windows":
+		command = "rundll32"
+		args = []string{"url.dll,FileProtocolHandler", url}
+	case "darwin":
+		command = "open"
+		args = []string{url}
+	default:
+		command = "xdg-open"
+		args = []string{url}
+	}
+
+	cmd := exec.Command(command, args...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	return nil
 }
 
 func runCLI(ctx context.Context, runner *agent.Agent) error {
@@ -214,7 +295,9 @@ func runCLI(ctx context.Context, runner *agent.Agent) error {
 		case "/exit", "/quit":
 			return nil
 		case "/new":
-			runner.Reset(sessionID)
+			if err := runner.Reset(sessionID); err != nil {
+				return fmt.Errorf("clear conversation: %w", err)
+			}
 			fmt.Println(cliText(language, "Conversation cleared.", "已清空对话。"))
 			continue
 		case "/status":
@@ -285,11 +368,12 @@ func cliTraceDetail(language, detail string) string {
 }
 
 func displayURL(addr string) string {
-	if strings.HasPrefix(addr, ":") {
-		return "http://localhost" + addr
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://" + addr
 	}
-	if strings.HasPrefix(addr, "0.0.0.0:") {
-		return "http://localhost:" + strings.TrimPrefix(addr, "0.0.0.0:")
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
 	}
-	return "http://" + addr
+	return "http://" + net.JoinHostPort(host, port)
 }

@@ -87,3 +87,34 @@ func TestFailedConnectionDoesNotPersistOrSwitch(t *testing.T) {
 		t.Fatalf("model switched after failure: mode=%s model=%s", mode, model)
 	}
 }
+
+func TestFailedSessionResetRestoresPreviousSettingsFile(t *testing.T) {
+	directory := t.TempDir()
+	invalidSessionDir := filepath.Join(directory, "not-a-directory")
+	if err := os.WriteFile(invalidSessionDir, []byte("file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settingsPath := filepath.Join(directory, appconfig.SettingsFileName)
+	previous := []byte("previous settings contents\n")
+	if err := os.WriteFile(settingsPath, previous, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := appconfig.Default()
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{SessionDir: invalidSessionDir})
+	controller := New(runner, cfg, settingsPath)
+
+	_, err := controller.Apply(context.Background(), Input{Provider: "demo", Demo: true})
+	if err == nil || !strings.Contains(err.Error(), "clear sessions before model switch") {
+		t.Fatalf("apply error = %v", err)
+	}
+	data, readErr := os.ReadFile(settingsPath)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(data) != string(previous) {
+		t.Fatalf("settings were not rolled back: %q", data)
+	}
+	if mode, model := controller.ModeAndModel(); mode != "demo" || model != "demo" {
+		t.Fatalf("controller changed after failed switch: mode=%s model=%s", mode, model)
+	}
+}
