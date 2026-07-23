@@ -37,7 +37,8 @@ internal/
 
 skills/
 ├─ embed.go                内置 Skill 加载与提示词组合
-└─ daily-assistant/        唯一教学 Skill
+├─ daily-assistant/        日常文本处理与规划 Skill
+└─ investment-advisor/     教学型投资画像、配置与安全边界
 ```
 
 依赖方向保持单向：入口依赖 Agent，Agent 只依赖接口，Provider 和 Tool 实现这些接口。Agent 不知道消息来自浏览器还是 QQ，也不知道背后使用 MiniMax 还是 Demo 模型。
@@ -86,7 +87,7 @@ Default()
 - 拼错字段会直接失败，而不是静默忽略；
 - API Key 可以来自环境变量；
 - 模型超时、重试次数、Agent 步数和消息窗口都有范围校验；
-- 工具只接受四个内置名称、Skill 只接受 `daily-assistant`，channel 只接受 `feishu`、`qq`；
+- 工具只接受四个内置名称、Skill 只接受 `daily-assistant` 与 `investment-advisor`，channel 只接受 `feishu`、`qq`；
 - 非 Demo 模式必须提供模型地址、名称和密钥。
 
 Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/controller.go`](../internal/modelsettings/controller.go)先测试候选模型，再把模型字段写入 Git 忽略的 `openkitty-light-settings.local.yaml`，随后调用 `Agent.SetModel` 热切换并清空旧内存与本地 JSONL 会话。完整流程见 [Web 模型配置](web-model-settings.md)。
@@ -95,7 +96,7 @@ Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/contro
 
 ### Skill 怎样进入上下文
 
-[`skills/embed.go`](../skills/embed.go)用 `go:embed` 打包 `daily-assistant/SKILL.md`。启动时只加载 YAML 白名单里的名称，校验 frontmatter，并把 Skill 正文追加到基础 system prompt。Skill 本身不会执行函数；它提供工作方法，Tool 才拥有受 Registry 控制的执行入口。
+[`skills/embed.go`](../skills/embed.go)用 `go:embed` 打包 `daily-assistant/SKILL.md` 与 `investment-advisor/SKILL.md`。启动时只加载 YAML 白名单里的名称，校验 frontmatter，并把 Skill 正文追加到基础 system prompt。Skill 本身不会执行函数；它提供工作方法，Tool 才拥有受 Registry 控制的执行入口。
 
 [`internal/skillsettings/controller.go`](../internal/skillsettings/controller.go)还会读取 `.openkitty-light/skills/`，并为 Web 提供腾讯 SkillHub / ClawHub 搜索与安装。远程包只取 `SKILL.md`，frontmatter 和路径通过校验后以不可信文本加入提示词；任何脚本、二进制、依赖声明都不会被执行。热加载会清空旧会话，避免同一段历史中途改变 system prompt。
 

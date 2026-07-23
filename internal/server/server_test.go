@@ -42,6 +42,8 @@ func TestWebUIContainsBilingualControls(t *testing.T) {
 		`id="skills-grid"`,
 		`id="install-skill"`,
 		`id="skill-installer-dialog"`,
+		`id="investment-starter"`,
+		`data-i18n="investmentStarterTitle"`,
 		`<option value="demo">`,
 		`<option value="custom">`,
 		`data-i18n="providerHint"`,
@@ -74,6 +76,8 @@ func TestWebUIRestoresStoredSession(t *testing.T) {
 		"renderCapabilities",
 		"health.tools",
 		"health.skills",
+		"investmentStarterPrompt",
+		`skills.includes("investment-advisor")`,
 	} {
 		if !strings.Contains(body, wanted) {
 			t.Fatalf("app.js is missing %q", wanted)

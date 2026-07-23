@@ -1,0 +1,4 @@
+interface:
+  display_name: "Investment Advisor"
+  short_description: "Build educational, risk-aware allocation examples"
+  default_prompt: "Use $investment-advisor to create an educational asset-allocation example from my goal, horizon, liquidity needs, and risk tolerance."

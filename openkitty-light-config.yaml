@@ -27,6 +27,7 @@ agent:
     - calculator
   enabled_skills:
     - daily-assistant
+    - investment-advisor
 
 model:
   type: openai_compatible

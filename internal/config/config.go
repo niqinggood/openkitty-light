@@ -81,7 +81,7 @@ func Default() Config {
 			MaxToolResultChars: 12000,
 			SessionDir:         ".openkitty-light/sessions",
 			EnabledTools:       []string{"weather", "search", "datetime", "calculator"},
-			EnabledSkills:      []string{"daily-assistant"},
+			EnabledSkills:      []string{"daily-assistant", "investment-advisor"},
 		},
 		Model: ModelConfig{
 			Type:           "openai_compatible",
@@ -233,7 +233,7 @@ func (c Config) Validate() error {
 	}
 	for _, name := range c.Agent.EnabledSkills {
 		switch strings.ToLower(strings.TrimSpace(name)) {
-		case "daily-assistant":
+		case "daily-assistant", "investment-advisor":
 		default:
 			return fmt.Errorf("agent.enabled_skills contains unsupported skill %q", name)
 		}

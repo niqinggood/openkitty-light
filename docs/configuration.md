@@ -72,6 +72,7 @@ agent:
     - calculator
   enabled_skills:
     - daily-assistant
+    - investment-advisor
 
 model:
   type: openai_compatible
@@ -112,7 +113,7 @@ channels:
 | `agent.max_tool_result_chars` | `12000` | 单个 tool result 的字符上限，范围 256–100000 |
 | `agent.session_dir` | `.openkitty-light/sessions` | 脱敏 JSONL 会话目录；相对主配置文件解析，设为 `""` 可关闭落盘 |
 | `agent.enabled_tools` | 四个内置工具 | 工具白名单，只接受 `weather`、`search`、`datetime`、`calculator` |
-| `agent.enabled_skills` | `daily-assistant` | 启动时加载并追加到 system context 的内置 Skill 白名单 |
+| `agent.enabled_skills` | `daily-assistant`、`investment-advisor` | 启动时加载并追加到 system context 的内置 Skill 白名单 |
 | `model.type` | `openai_compatible` | 当前唯一模型协议适配器 |
 | `model.provider` | `deepseek` | Web 预设标识；自定义兼容接口使用 `custom` |
 | `model.base_url` | `https://api.deepseek.com` | compatible API 根地址，不含 `/chat/completions` |

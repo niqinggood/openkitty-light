@@ -3,6 +3,7 @@ const emptyState = document.querySelector("#empty-state");
 const form = document.querySelector("#composer");
 const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
+const investmentStarter = document.querySelector("#investment-starter");
 const newChatButton = document.querySelector("#new-chat");
 const languageToggle = document.querySelector("#language-toggle");
 const connection = document.querySelector("#connection");
@@ -70,7 +71,11 @@ const copy = {
     defaultTool: "按需调用",
     defaultReply: "等待回复",
     emptyTitle: "从一个问题开始",
-    emptyDescription: "试试天气、搜索、时间或精确计算。",
+    emptyDescription: "试试天气、搜索、时间、精确计算或教学型投资规划。",
+    investmentStarterTitle: "投资顾问（教学版）",
+    investmentStarterDescription: "生成一份稳健型示例资产配置",
+    investmentStarterAria: "体验教学型投资顾问",
+    investmentStarterPrompt: "我有 10 万元，计划投资 3 年，风险偏好稳健，请给我一份教学型资产配置示例。",
     inputLabel: "输入消息",
     placeholder: "问点什么，例如：杭州今天天气怎么样？",
     send: "发送",
@@ -181,7 +186,11 @@ const copy = {
     defaultTool: "Called when needed",
     defaultReply: "Waiting for a reply",
     emptyTitle: "Start with a question",
-    emptyDescription: "Try weather, search, time, or an exact calculation.",
+    emptyDescription: "Try weather, search, time, exact calculation, or an educational investment plan.",
+    investmentStarterTitle: "Investment advisor (educational)",
+    investmentStarterDescription: "Generate a balanced example allocation",
+    investmentStarterAria: "Try the educational investment advisor",
+    investmentStarterPrompt: "I have $20,000, a 5-year horizon, and moderate risk tolerance. Give me an educational asset-allocation example.",
     inputLabel: "Message",
     placeholder: "Ask something, for example: What's the weather in Hangzhou?",
     send: "Send",
@@ -311,6 +320,10 @@ const capabilityCatalog = {
     "daily-assistant": {
       zh: "日常助理工作流：用于总结、翻译、润色、规划，并产出清晰的后续行动。",
       en: "A daily-assistant workflow for summarization, translation, polishing, planning, and clear next actions.",
+    },
+    "investment-advisor": {
+      zh: "教学型投资规划：先了解期限、流动性和风险承受能力，再给出分散配置示例与风险说明；不执行交易或承诺收益。",
+      en: "Educational investment planning that profiles horizon, liquidity, and risk capacity before explaining a diversified example; it never trades or promises returns.",
     },
   },
 };
@@ -458,6 +471,7 @@ function renderCapabilityGrid(container, kind, items) {
 
 function renderCapabilities() {
   const { status, tools, skills, model } = capabilitiesState;
+  investmentStarter.classList.toggle("hidden", status !== "ready" || !skills.includes("investment-advisor"));
   capabilitiesModel.textContent = model || runtimeModel || "—";
   if (status === "loading") {
     toolCount.textContent = "—";
@@ -834,6 +848,7 @@ function setBusy(value) {
   busy = value;
   input.disabled = value;
   sendButton.disabled = value;
+  investmentStarter.disabled = value;
   newChatButton.disabled = value;
   settingsButton.disabled = value || settingsBusy;
   installSkillButton.disabled = value || skillBusy;
@@ -1046,6 +1061,12 @@ form.addEventListener("submit", async (event) => {
     input.focus();
     messages.scrollTop = messages.scrollHeight;
   }
+});
+
+investmentStarter.addEventListener("click", () => {
+  if (busy) return;
+  input.value = text("investmentStarterPrompt");
+  form.requestSubmit();
 });
 
 input.addEventListener("keydown", (event) => {

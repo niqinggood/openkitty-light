@@ -16,12 +16,12 @@ GET /api/health
   "mode": "demo",
   "model": "demo",
   "tools": ["calculator", "datetime", "search", "weather"],
-  "skills": ["daily-assistant"],
+  "skills": ["daily-assistant", "investment-advisor"],
   "agent": {
     "sessions": 1,
     "persistent_sessions": true,
     "tools": ["calculator", "datetime", "search", "weather"],
-    "skills": ["daily-assistant"],
+    "skills": ["daily-assistant", "investment-advisor"],
     "max_steps": 4,
     "memory_window": 24,
     "max_tool_result_chars": 12000

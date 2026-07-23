@@ -16,6 +16,7 @@
   <img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white">
   <img alt="Single Agent" src="https://img.shields.io/badge/Agent-single-0F766E">
   <img alt="4 safe tools" src="https://img.shields.io/badge/tools-4%20safe-14B8A6">
+  <img alt="2 built-in skills" src="https://img.shields.io/badge/skills-2%20built--in-6366F1">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111827"></a>
   <a href="https://github.com/niqinggood/openkitty-light/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/niqinggood/openkitty-light/ci.yml?label=CI"></a>
 </p>
@@ -55,7 +56,7 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 | --- | --- |
 | 🧠 单 Agent 循环 | 模型与工具最多循环 `max_steps` 次，达到上限后安全收尾 |
 | 🧰 四个安全工具 | `weather`、`search`、`datetime`、`calculator`，均无外部写入能力 |
-| 🧩 可扩展 Skill | 内置 `daily-assistant`；Web 可从腾讯 SkillHub 或 ClawHub 安装文本型 `SKILL.md` |
+| 🧩 可扩展 Skill | 内置 `daily-assistant` 与教学型 `investment-advisor`；Web 还可从腾讯 SkillHub 或 ClawHub 安装文本型 `SKILL.md` |
 | 🌐 中英文 | Web 可一键切换，Demo 与真实模型按用户输入语言回答 |
 | 👀 可观察调度 | Web 和 CLI 展示输入、模型判断、工具执行、最终回复 |
 | 🧭 能力教学页 | 顶部“Kitty 能力”与“模型”并排，直接讲解当前模型、Tools 与 Skills |
@@ -80,9 +81,10 @@ go run ./cmd/openkitty-light
 ```text
 杭州今天天气怎么样？
 搜索一下 Go context 的用途
+我有 10 万元，计划投资 3 年，风险偏好稳健，请给我一份教学型资产配置示例。
 ```
 
-默认读取根目录的 [`openkitty-light-config.yaml`](openkitty-light-config.yaml)，使用免密钥 `demo` 模型。Demo 不是大语言模型，而是一个支持中英文的确定性教学模型：它能演示四个工具的标准 tool call，因此可以完整观察调度，但不会产生模型费用。自由翻译、总结和润色需要配置真实模型。
+默认读取根目录的 [`openkitty-light-config.yaml`](openkitty-light-config.yaml)，使用免密钥 `demo` 模型。Demo 不是大语言模型，而是一个支持中英文的确定性教学模型：它能演示四个工具的标准 tool call，以及“先补齐风险画像、再给出分散配置示例”的投资顾问流程，因此可以完整观察调度且不会产生模型费用。自由翻译、总结、润色或针对具体产品的分析需要配置真实模型。
 
 ### 单次运行
 
@@ -228,7 +230,8 @@ sequenceDiagram
 | 8 | [`internal/server/server.go`](internal/server/server.go) | 同一个 Agent 如何服务 Web 与 JSON API |
 | 9 | [`internal/skillsettings/controller.go`](internal/skillsettings/controller.go) | 第三方 Skill 如何搜索、校验、只保存文本并热加载 |
 | 10 | [`internal/channel/`](internal/channel/) | 飞书/QQ 如何复用相同入口 |
-| 11 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | Skill 如何作为可读提示词模块注入上下文 |
+| 11 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | 日常工作流如何作为可读提示词模块注入上下文 |
+| 12 | [`skills/investment-advisor/SKILL.md`](skills/investment-advisor/SKILL.md) | 领域 Skill 如何定义画像收集、回答结构与高风险边界 |
 
 进一步阅读：
 
@@ -256,7 +259,12 @@ type Tool interface {
 | `datetime` | Go 标准库时区数据 | 不需要 | 当前时间、日期、星期与时区转换 |
 | `calculator` | Go 安全表达式求值 | 不需要 | `+ - * / %` 与括号，不执行任意代码 |
 
-[`daily-assistant`](skills/daily-assistant/SKILL.md) 是默认内置 Skill。它不执行外部操作，只告诉真实模型如何完成中英文翻译、总结、润色、会议记录整理、待办提取和短计划。内置 Skill 在启动时按 YAML 启用，并通过 `embed` 随单二进制打包。
+默认内置两个可直接审阅的文本型 Skill，并通过 `embed` 随单二进制打包：
+
+- [`daily-assistant`](skills/daily-assistant/SKILL.md) 指导真实模型完成中英文翻译、总结、润色、会议记录整理、待办提取和短计划；
+- [`investment-advisor`](skills/investment-advisor/SKILL.md) 提供教学型投资规划：先收集目标、期限、流动性与亏损承受能力，再使用宽泛资产类别给出分散配置示例、主要风险和复查清单。
+
+首页的“投资顾问（教学版）”可在 Demo 模式直接体验。它不接券商、不执行交易、不承诺收益，也不会索取账户或证件；实时价格、收益、法律、税务与具体产品信息不得凭记忆生成，真实模型需要通过 `search` 获取当前来源，重大决策仍应咨询了解完整情况的当地持牌专业人士。
 
 Web 的“Kitty 能力 → 安装 Skill”支持 [腾讯 SkillHub](https://skillhub.cn/) 与 [ClawHub](https://clawhub.ai/)。安装器只读取、校验并保存 `SKILL.md` 到 Git 忽略的 `.openkitty-light/skills/`，随后热加载提示词并开始新对话；来源 slug 与 `SKILL.md` 的实际名称可以不同，旧式无 frontmatter 的标题型 Markdown 也会安全补齐本地元数据。它不会下载或执行包内脚本、二进制和依赖。第三方 Skill 仍属于不可信提示词，且只有依赖当前四个 Tools 的步骤才可能真正执行。这个边界让项目可以演示 Skill 发现与加载，而不引入通用远程代码执行。
 

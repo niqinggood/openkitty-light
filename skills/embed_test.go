@@ -5,16 +5,17 @@ import (
 	"testing"
 )
 
-func TestLoadAndAppendDailyAssistant(t *testing.T) {
-	definitions, err := Load([]string{"daily-assistant", "DAILY-ASSISTANT"})
+func TestLoadAndAppendBuiltInSkills(t *testing.T) {
+	definitions, err := Load([]string{"investment-advisor", "daily-assistant", "DAILY-ASSISTANT"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(definitions) != 1 || definitions[0].Name != "daily-assistant" {
+	if len(definitions) != 2 || definitions[0].Name != "daily-assistant" || definitions[1].Name != "investment-advisor" {
 		t.Fatalf("definitions = %#v", definitions)
 	}
 	prompt := AppendToPrompt("base", definitions)
-	if !strings.Contains(prompt, "# Enabled skills") || !strings.Contains(prompt, "Use `calculator`") {
+	if !strings.Contains(prompt, "# Enabled skills") || !strings.Contains(prompt, "Use `calculator`") ||
+		!strings.Contains(prompt, "cannot guarantee returns") || !strings.Contains(prompt, "Never ask for account numbers") {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }

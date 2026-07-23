@@ -9,13 +9,14 @@
 | 能力 | 当前状态 | 说明 |
 | --- | --- | --- |
 | 单 Agent 调度循环 | ✅ 已实现 | 模型可以连续请求工具；达到 `max_steps` 后关闭工具并收口回答 |
-| Demo 模型 | ✅ 已实现 | 不需要 API Key，可观察完整 tool calling 流程；它不是大语言模型 |
+| Demo 模型 | ✅ 已实现 | 不需要 API Key，可观察完整 tool calling，并可体验确定性的教学型投资配置示例；它不是大语言模型 |
 | OpenAI-compatible 模型 | ✅ 已实现 | 适配 `/chat/completions` 与 function calling，已用 MiniMax-M3 做过端到端测试 |
 | 天气工具 | ✅ 已实现 | 使用 Open-Meteo 查询城市和当前天气，不需要密钥 |
 | 搜索工具 | ✅ 已实现 | 使用 Bing RSS，适合轻量演示，不是通用网页搜索引擎 |
 | 日期时间工具 | ✅ 已实现 | 使用 Go 时区数据库查询当前日期、星期和转换 IANA 时区 |
 | 计算器工具 | ✅ 已实现 | 安全求值基础数学表达式，不允许函数调用或任意代码执行 |
 | Daily Assistant Skill | ✅ 已实现 | 真实模型可按内置说明做中英翻译、总结、润色、待办提取和短计划 |
+| Investment Advisor Skill | ✅ 已实现 | Demo 可运行画像与配置示例；真实模型按期限、流动性和亏损承受能力给出教学型分散方案，不交易、不承诺收益 |
 | 文本型 Skill 安装 | ✅ 已实现 | Web 可搜索腾讯 SkillHub / ClawHub，只导入 `SKILL.md` 并热加载，不执行第三方代码 |
 | 中英文 | ✅ 已实现 | Web 可切换，CLI 可用 `/lang`，Demo 和系统提示按用户语言回答 |
 | Web 对话界面 | ✅ 已实现 | 内嵌静态资源，单个 Go 二进制即可启动 |

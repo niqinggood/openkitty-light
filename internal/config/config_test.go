@@ -59,7 +59,7 @@ channels:
 	if !cfg.ToolEnabled("WEATHER") || !cfg.ToolEnabled("calculator") || cfg.ToolEnabled("search") {
 		t.Fatalf("unexpected tools: %#v", cfg.Agent.EnabledTools)
 	}
-	if !cfg.SkillEnabled("DAILY-ASSISTANT") {
+	if !cfg.SkillEnabled("DAILY-ASSISTANT") || cfg.SkillEnabled("investment-advisor") {
 		t.Fatalf("unexpected skills: %#v", cfg.Agent.EnabledSkills)
 	}
 	if got := cfg.Channels[0].Value("app_id"); got != "cli_test" {
@@ -148,7 +148,8 @@ func TestRepositoryConfigLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !cfg.Agent.Demo || !cfg.ToolEnabled("weather") || !cfg.ToolEnabled("search") ||
-		!cfg.ToolEnabled("datetime") || !cfg.ToolEnabled("calculator") || !cfg.SkillEnabled("daily-assistant") {
+		!cfg.ToolEnabled("datetime") || !cfg.ToolEnabled("calculator") || !cfg.SkillEnabled("daily-assistant") ||
+		!cfg.SkillEnabled("investment-advisor") {
 		t.Fatalf("unexpected repository defaults: %#v", cfg.Agent)
 	}
 	if cfg.Gateway.ListenAddr != "127.0.0.1:8090" || cfg.Model.MaxRetries != 1 ||

@@ -16,6 +16,7 @@
   <img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white">
   <img alt="Single Agent" src="https://img.shields.io/badge/Agent-single-0F766E">
   <img alt="4 safe tools" src="https://img.shields.io/badge/tools-4%20safe-14B8A6">
+  <img alt="2 built-in skills" src="https://img.shields.io/badge/skills-2%20built--in-6366F1">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111827"></a>
   <a href="https://github.com/niqinggood/openkitty-light/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/niqinggood/openkitty-light/ci.yml?label=CI"></a>
 </p>
@@ -46,7 +47,7 @@ The project currently has about 4,800 lines of core Go code. The default demo mo
 | --- | --- |
 | Single agent loop | Model/tool iterations are capped by `max_steps`, followed by a safe finalization call |
 | Four safe tools | `weather`, `search`, `datetime`, and `calculator`; none can write to external systems |
-| Extensible Skills | Built-in `daily-assistant`, plus text-only `SKILL.md` installation from Tencent SkillHub or ClawHub |
+| Extensible Skills | Built-in `daily-assistant` and educational `investment-advisor`, plus text-only `SKILL.md` installation from Tencent SkillHub or ClawHub |
 | Chinese and English | The Web UI switches languages; Demo and real models follow the user's language |
 | Observable execution | Web and CLI expose input, model, tool, and reply trace events |
 | Capability teaching view | **Kitty capabilities** sits beside **Model** and explains the runtime model, Tools, and Skills |
@@ -72,13 +73,15 @@ The app tries to open your browser automatically. If `8090` is occupied, it trie
 What's the weather in Hangzhou?
 What time is it in New York?
 Calculate 15% of 200.
+I have $20,000, a 5-year horizon, and moderate risk tolerance. Give me an educational asset-allocation example.
 
 杭州今天天气怎么样？
 纽约现在几点？
 计算 15% 的 200。
+我有 10 万元，计划投资 3 年，风险偏好稳健，请给我一份教学型资产配置示例。
 ```
 
-The default [`openkitty-light-config.yaml`](openkitty-light-config.yaml) uses a deterministic, key-free Demo model. Demo is not an LLM: it exists to produce standard tool calls in Chinese and English so the orchestration loop can be inspected without model cost. Free-form translation, summarization, polishing, and planning require a real model.
+The default [`openkitty-light-config.yaml`](openkitty-light-config.yaml) uses a deterministic, key-free Demo model. Demo is not an LLM: it produces standard tool calls in Chinese and English and demonstrates the investment-advisor flow from risk profile to diversified example allocation. Free-form writing or analysis of specific products requires a real model.
 
 ### One-shot CLI
 
@@ -176,7 +179,12 @@ The model only requests a tool. Go code retains the actual execution authority i
 
 ## Skill and tools
 
-[`daily-assistant`](skills/daily-assistant/SKILL.md) is the default built-in Skill. It is plain, inspectable Markdown loaded from YAML and embedded into the final binary. It adds workflow guidance but cannot execute external actions.
+Two plain, inspectable Markdown Skills are enabled by default and embedded into the final binary:
+
+- [`daily-assistant`](skills/daily-assistant/SKILL.md) guides summarization, translation, polishing, meeting notes, action items, and short plans.
+- [`investment-advisor`](skills/investment-advisor/SKILL.md) collects goals, horizon, liquidity, and loss capacity before explaining a diversified educational allocation, key risks, and a review checklist.
+
+The home-page **Investment advisor (educational)** card also works in Demo mode. It never connects to a broker, executes trades, promises returns, or asks for account or identity credentials. Current prices, returns, laws, taxes, and product terms must be looked up with sources by a real model, and consequential decisions still belong with a qualified local professional who knows the full situation.
 
 The Web **Kitty capabilities → Install Skill** flow supports [Tencent SkillHub](https://skillhub.cn/) and [ClawHub](https://clawhub.ai/). It reads, validates, and stores only `SKILL.md` under the Git-ignored `.openkitty-light/skills/` directory, then hot-loads the prompt and starts a new conversation. It never downloads or executes package scripts, binaries, or dependencies. Third-party Skills remain untrusted prompt content, and steps work only when the required capability already exists among Kitty's four Tools.
 
@@ -198,6 +206,7 @@ agent:
     - calculator
   enabled_skills:
     - daily-assistant
+    - investment-advisor
 ```
 
 ## Code map
@@ -210,6 +219,7 @@ agent:
 | [`internal/agent/session.go`](internal/agent/session.go) | Session locks, redacted JSONL, crash recovery, and reset |
 | [`internal/agent/registry.go`](internal/agent/registry.go) | Tool registration and execution boundary |
 | [`skills/embed.go`](skills/embed.go) | Built-in Skill loading and prompt composition |
+| [`skills/investment-advisor/SKILL.md`](skills/investment-advisor/SKILL.md) | Domain workflow, suitability questions, and investment-safety boundaries |
 | [`internal/skillsettings/controller.go`](internal/skillsettings/controller.go) | Registry search, text-only validation, persistence, and hot loading |
 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | OpenAI-compatible HTTP adapter |
 | [`internal/provider/demo.go`](internal/provider/demo.go) | Bilingual deterministic teaching model |
