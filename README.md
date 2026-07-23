@@ -39,7 +39,7 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 用户输入 → 模型判断 → 工具调用 → 结果回填 → 模型回答
 ```
 
-当前约 3,000 行 Go，默认不需要模型密钥，一个命令即可看到完整调度过程。读完后，你应该能自己实现一个基础 Agent，而不只是“会运行一个框架”。
+当前约 4,800 行核心 Go 代码，默认不需要模型密钥，一个命令即可看到完整调度过程。读完后，你应该能自己实现一个基础 Agent，而不只是“会运行一个框架”。
 
 ## 🖥️ 真实运行效果
 
@@ -55,10 +55,10 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 | --- | --- |
 | 🧠 单 Agent 循环 | 模型与工具最多循环 `max_steps` 次，达到上限后安全收尾 |
 | 🧰 四个安全工具 | `weather`、`search`、`datetime`、`calculator`，均无外部写入能力 |
-| 🧩 一个内置 Skill | `daily-assistant` 展示总结、翻译、润色、待办提取和简单规划的提示词模块 |
+| 🧩 可扩展 Skill | 内置 `daily-assistant`；Web 可从腾讯 SkillHub 或 ClawHub 安装文本型 `SKILL.md` |
 | 🌐 中英文 | Web 可一键切换，Demo 与真实模型按用户输入语言回答 |
 | 👀 可观察调度 | Web 和 CLI 展示输入、模型判断、工具执行、最终回复 |
-| 🧭 能力教学页 | Web 的“Kitty 能力”Tab 从运行时读取并讲解当前模型、Tools 与 Skills |
+| 🧭 能力教学页 | 顶部“Kitty 能力”与“模型”并排，直接讲解当前模型、Tools 与 Skills |
 | 💬 多种使用入口 | Web、交互式 CLI、单次 CLI、同步 JSON API、飞书/QQ |
 | 🔌 Web 模型配置 | 在浏览器中测试并热切换常用供应商或自定义 OpenAI-compatible 接口 |
 | 🧵 可恢复会话 | 每个 `session_id` 独立保存有限上下文；默认以脱敏 JSONL 落盘，刷新或重启后恢复 |
@@ -75,7 +75,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-程序会尝试自动打开浏览器。如果 `8090` 已被占用，会依次尝试 `8091`、`8092`……并在终端打印最终网址。浏览器会记住当前 `session_id`，刷新页面或重启服务后仍能恢复最近对话。顶部“Kitty 能力”Tab 会直接展示本实例实际启用的模型、Tools 与 Skills。打开页面后试试：
+程序会尝试自动打开浏览器。如果 `8090` 已被占用，会依次尝试 `8091`、`8092`……并在终端打印最终网址。浏览器会记住当前 `session_id`，刷新页面或重启服务后仍能恢复最近对话。右上角“Kitty 能力”与“模型”并排，可查看本实例实际启用的模型、Tools 与 Skills，也可搜索安装其他 Skill。打开页面后试试：
 
 ```text
 杭州今天天气怎么样？
@@ -226,8 +226,9 @@ sequenceDiagram
 | 6 | [`internal/agent/registry.go`](internal/agent/registry.go) | 工具注册、参数转换与错误处理 |
 | 7 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | HTTP 模型适配、重试与思考块过滤 |
 | 8 | [`internal/server/server.go`](internal/server/server.go) | 同一个 Agent 如何服务 Web 与 JSON API |
-| 9 | [`internal/channel/`](internal/channel/) | 飞书/QQ 如何复用相同入口 |
-| 10 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | Skill 如何作为可读提示词模块注入上下文 |
+| 9 | [`internal/skillsettings/controller.go`](internal/skillsettings/controller.go) | 第三方 Skill 如何搜索、校验、只保存文本并热加载 |
+| 10 | [`internal/channel/`](internal/channel/) | 飞书/QQ 如何复用相同入口 |
+| 11 | [`skills/daily-assistant/SKILL.md`](skills/daily-assistant/SKILL.md) | Skill 如何作为可读提示词模块注入上下文 |
 
 进一步阅读：
 
@@ -239,7 +240,7 @@ sequenceDiagram
 - [HTTP API 说明](docs/http-api.md)
 - [从 Light 到生产系统](docs/advanced-roadmap.md)
 
-## 🧩 四个日常工具与一个 Skill
+## 🧩 四个日常工具与文本型 Skills
 
 ```go
 type Tool interface {
@@ -255,7 +256,9 @@ type Tool interface {
 | `datetime` | Go 标准库时区数据 | 不需要 | 当前时间、日期、星期与时区转换 |
 | `calculator` | Go 安全表达式求值 | 不需要 | `+ - * / %` 与括号，不执行任意代码 |
 
-[`daily-assistant`](skills/daily-assistant/SKILL.md) 是唯一内置 Skill。它不执行外部操作，只告诉真实模型如何完成中英文翻译、总结、润色、会议记录整理、待办提取和短计划。Skill 在启动时按 YAML 启用，并通过 `embed` 随单二进制打包。
+[`daily-assistant`](skills/daily-assistant/SKILL.md) 是默认内置 Skill。它不执行外部操作，只告诉真实模型如何完成中英文翻译、总结、润色、会议记录整理、待办提取和短计划。内置 Skill 在启动时按 YAML 启用，并通过 `embed` 随单二进制打包。
+
+Web 的“Kitty 能力 → 安装 Skill”支持 [腾讯 SkillHub](https://skillhub.cn/) 与 [ClawHub](https://clawhub.ai/)。安装器只读取、校验并保存 `SKILL.md` 到 Git 忽略的 `.openkitty-light/skills/`，随后热加载提示词并开始新对话；它不会下载或执行包内脚本、二进制和依赖。第三方 Skill 仍属于不可信提示词，且只有依赖当前四个 Tools 的步骤才可能真正执行。这个边界让项目可以演示 Skill 发现与加载，而不引入通用远程代码执行。
 
 工具错误不会直接让整轮崩溃，而会转换成结构化结果交给模型解释。搜索数据源可能受所在网络影响；Light 不内置网页爬虫、代理池或付费搜索服务。
 
@@ -290,7 +293,7 @@ channels:
 | 多 Agent、Goal、Cron | 任务状态机、取消、恢复、幂等、告警 |
 | shell、文件写入和浏览器工具 | 沙箱、审批、权限、审计、Prompt Injection 防护 |
 | 多模型 fallback | 成本路由、熔断、配额、质量评估 |
-| 动态 Skill/MCP 市场 | 发现、版本、供应链安全、隔离和兼容性 |
+| 可执行 Skill/MCP 插件 | 权限审批、沙箱、签名、供应链安全、依赖隔离和兼容性 |
 | 公网认证与多租户 | 登录、TLS、限流、租户隔离和高可用 |
 
 这些能力不是“再加几个文件”就能可靠完成的。Light 把分界线画清楚：基础 Agent 链路可以直接学习和修改，生产化部分需要结合真实业务做架构设计。

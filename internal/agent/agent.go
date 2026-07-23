@@ -63,7 +63,11 @@ func New(model Model, tools *Registry, options Options) *Agent {
 
 func (a *Agent) ToolNames() []string { return a.tools.Names() }
 
-func (a *Agent) SkillNames() []string { return append([]string(nil), a.skills...) }
+func (a *Agent) SkillNames() []string {
+	a.modelMu.RLock()
+	defer a.modelMu.RUnlock()
+	return append([]string(nil), a.skills...)
+}
 
 func (a *Agent) Status() RuntimeStatus {
 	return RuntimeStatus{
@@ -97,6 +101,24 @@ func (a *Agent) SetModel(model Model, modelName ...string) error {
 	if len(modelName) > 0 {
 		a.modelName = strings.TrimSpace(modelName[0])
 	}
+	return nil
+}
+
+// SetSkills replaces the prompt modules used by future turns. Existing
+// sessions are cleared so a conversation never silently changes its system
+// instructions halfway through its history.
+func (a *Agent) SetSkills(systemPrompt string, names []string) error {
+	systemPrompt = strings.TrimSpace(systemPrompt)
+	if systemPrompt == "" {
+		return errors.New("system prompt is required")
+	}
+	a.modelMu.Lock()
+	defer a.modelMu.Unlock()
+	if err := a.sessions.resetAll(); err != nil {
+		return fmt.Errorf("clear sessions before skill switch: %w", err)
+	}
+	a.systemPrompt = systemPrompt
+	a.skills = append([]string(nil), names...)
 	return nil
 }
 

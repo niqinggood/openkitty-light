@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/niqinggood/openkitty-light/internal/agent"
 	"github.com/niqinggood/openkitty-light/internal/modelsettings"
+	"github.com/niqinggood/openkitty-light/internal/skillsettings"
 )
 
 //go:embed static/*
@@ -23,6 +25,7 @@ type Config struct {
 	Mode          string
 	ModelName     string
 	ModelSettings *modelsettings.Controller
+	SkillSettings *skillsettings.Controller
 }
 
 type Server struct {
@@ -43,6 +46,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/reset", s.handleReset)
 	mux.HandleFunc("/api/model-settings", s.handleModelSettings)
 	mux.HandleFunc("/api/model-settings/test", s.handleModelSettingsTest)
+	mux.HandleFunc("/api/skills", s.handleSkills)
+	mux.HandleFunc("/api/skills/search", s.handleSkillSearch)
+	mux.HandleFunc("/api/skills/install", s.handleSkillInstall)
 	assets, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return securityHeaders(mux)
@@ -307,6 +313,90 @@ func (s *Server) handleModelSettingsTest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if s.config.SkillSettings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "skill settings are not available"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"skills":  s.config.SkillSettings.List(),
+		"sources": s.config.SkillSettings.Sources(),
+		"policy": map[string]any{
+			"text_only":        true,
+			"executes_scripts": false,
+			"max_installed":    32,
+		},
+	})
+}
+
+func (s *Server) handleSkillSearch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if s.config.SkillSettings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "skill settings are not available"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	results, err := s.config.SkillSettings.Search(r.Context(), r.URL.Query().Get("source"), r.URL.Query().Get("q"))
+	if err != nil {
+		writeSkillError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+func (s *Server) handleSkillInstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if s.config.SkillSettings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "skill settings are not available"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin skill installation is not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var input skillsettings.InstallInput
+	if err := decoder.Decode(&input); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid skill installation request"})
+		return
+	}
+	result, err := s.config.SkillSettings.Install(r.Context(), input)
+	if err != nil {
+		writeSkillError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, result)
+}
+
+func writeSkillError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, skillsettings.ErrInvalidInput):
+		status = http.StatusBadRequest
+	case errors.Is(err, skillsettings.ErrAlreadyInstalled):
+		status = http.StatusConflict
+	case errors.Is(err, skillsettings.ErrUnsafeSkill):
+		status = http.StatusUnprocessableEntity
+	case errors.Is(err, skillsettings.ErrUpstream):
+		status = http.StatusBadGateway
+	}
+	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
 
 func readModelSettingsInput(w http.ResponseWriter, r *http.Request) (modelsettings.Input, bool) {

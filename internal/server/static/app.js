@@ -6,6 +6,7 @@ const sendButton = document.querySelector("#send-button");
 const newChatButton = document.querySelector("#new-chat");
 const languageToggle = document.querySelector("#language-toggle");
 const connection = document.querySelector("#connection");
+const capabilitiesButton = document.querySelector("#capabilities-button");
 const settingsButton = document.querySelector("#settings-button");
 const settingsDialog = document.querySelector("#model-settings-dialog");
 const settingsForm = document.querySelector("#model-settings-form");
@@ -29,15 +30,24 @@ const settingsStatus = document.querySelector("#settings-status");
 const settingsFileName = document.querySelector("#settings-file-name");
 const currentModelLabel = document.querySelector("#current-model-label");
 const workspace = document.querySelector(".workspace");
-const chatTab = document.querySelector("#chat-tab");
-const capabilitiesTab = document.querySelector("#capabilities-tab");
 const chatView = document.querySelector("#chat-view");
 const capabilitiesView = document.querySelector("#capabilities-view");
+const backToChatButton = document.querySelector("#back-to-chat");
 const toolsGrid = document.querySelector("#tools-grid");
 const skillsGrid = document.querySelector("#skills-grid");
 const toolCount = document.querySelector("#tool-count");
 const skillCount = document.querySelector("#skill-count");
 const capabilitiesModel = document.querySelector("#capabilities-model");
+const installSkillButton = document.querySelector("#install-skill");
+const skillInstallerDialog = document.querySelector("#skill-installer-dialog");
+const skillSearchForm = document.querySelector("#skill-search-form");
+const skillInstallerCloseButton = document.querySelector("#skill-installer-close");
+const skillInstallerDoneButton = document.querySelector("#skill-installer-done");
+const skillSourceSelect = document.querySelector("#skill-source-select");
+const skillQueryInput = document.querySelector("#skill-query-input");
+const searchSkillsButton = document.querySelector("#search-skills");
+const skillInstallerStatus = document.querySelector("#skill-installer-status");
+const skillSearchResults = document.querySelector("#skill-search-results");
 
 const copy = {
   zh: {
@@ -70,6 +80,9 @@ const copy = {
     switchLanguage: "Switch to English",
     settings: "模型",
     openSettings: "模型设置",
+    capabilitiesButton: "Kitty 能力",
+    openCapabilities: "打开 Kitty 能力",
+    backToChat: "返回对话",
     closeSettings: "关闭设置",
     settingsEyebrow: "MODEL PROVIDER",
     settingsTitle: "模型设置",
@@ -121,6 +134,32 @@ const copy = {
     noSkills: "当前没有启用 Skill。",
     unknownToolDescription: "当前运行时启用的自定义工具，可由模型按需调用。",
     unknownSkillDescription: "当前运行时加载的自定义 Skill，为 Agent 提供任务方法与约束。",
+    installSkill: "安装 Skill",
+    skillStoreEyebrow: "TEXT-ONLY SKILL STORE",
+    skillInstallerTitle: "安装 Skill",
+    skillInstallerSubtitle: "从腾讯 SkillHub 或 ClawHub（龙虾 Hub）搜索，并把选中的 SKILL.md 热加载到当前 Agent。",
+    closeSkillInstaller: "关闭 Skill 安装器",
+    textOnlyTitle: "安全的文本模式",
+    textOnlyDescription: "只保存 SKILL.md，不下载或执行第三方脚本、二进制与依赖。依赖 Kitty 当前 Tools 的步骤才能实际运行。",
+    skillSourceLabel: "来源",
+    skillQueryLabel: "搜索 Skill",
+    skillQueryPlaceholder: "例如：写作、GitHub、weather",
+    searchSkills: "搜索",
+    skillSearchPrompt: "输入关键词，查找可审阅并安装的文本 Skill。",
+    skillSearchLoading: "正在搜索 Skill…",
+    skillNoResults: "没有找到匹配的 Skill，可以换个关键词或来源。",
+    skillSearchFailed: "Skill 搜索失败",
+    sourceTencent: "腾讯 SkillHub（国内优先）",
+    sourceClawHub: "ClawHub（龙虾 Hub）",
+    viewSource: "查看来源",
+    installAction: "安装",
+    installedAction: "已安装",
+    installingSkill: "正在下载、校验并安装 SKILL.md…",
+    installConfirm: "只导入这个 Skill 的 SKILL.md，不执行其中的脚本或依赖。确认安装",
+    installSucceeded: "已安装 Skill；能力已热加载，并已开始新对话。",
+    skillDownloads: "下载",
+    skillInstallEffect: "安装后立即生效，并会开始一段新对话。",
+    done: "完成",
   },
   en: {
     description: "OpenKitty Light — a minimal project for learning how Go agents work.",
@@ -152,6 +191,9 @@ const copy = {
     switchLanguage: "切换到中文",
     settings: "Model",
     openSettings: "Model settings",
+    capabilitiesButton: "Kitty capabilities",
+    openCapabilities: "Open Kitty capabilities",
+    backToChat: "Back to chat",
     closeSettings: "Close settings",
     settingsEyebrow: "MODEL PROVIDER",
     settingsTitle: "Model settings",
@@ -203,6 +245,32 @@ const copy = {
     noSkills: "No Skills are enabled.",
     unknownToolDescription: "A custom tool enabled by the current runtime and callable by the model when needed.",
     unknownSkillDescription: "A custom Skill loaded by the current runtime to guide the agent's workflow and constraints.",
+    installSkill: "Install Skill",
+    skillStoreEyebrow: "TEXT-ONLY SKILL STORE",
+    skillInstallerTitle: "Install a Skill",
+    skillInstallerSubtitle: "Search Tencent SkillHub or ClawHub and hot-load the selected SKILL.md into this agent.",
+    closeSkillInstaller: "Close Skill installer",
+    textOnlyTitle: "Safe text-only mode",
+    textOnlyDescription: "Only SKILL.md is saved. Third-party scripts, binaries, and dependencies are never downloaded or executed. Steps work only when Kitty already has the required Tools.",
+    skillSourceLabel: "Source",
+    skillQueryLabel: "Search Skills",
+    skillQueryPlaceholder: "For example: writing, GitHub, weather",
+    searchSkills: "Search",
+    skillSearchPrompt: "Enter a keyword to find inspectable, text-only Skills.",
+    skillSearchLoading: "Searching Skills…",
+    skillNoResults: "No matching Skills. Try another keyword or source.",
+    skillSearchFailed: "Skill search failed",
+    sourceTencent: "Tencent SkillHub (recommended in China)",
+    sourceClawHub: "ClawHub",
+    viewSource: "View source",
+    installAction: "Install",
+    installedAction: "Installed",
+    installingSkill: "Downloading, validating, and installing SKILL.md…",
+    installConfirm: "Only this Skill's SKILL.md will be imported; scripts and dependencies will not run. Install",
+    installSucceeded: "Skill installed and hot-loaded. A new conversation has started.",
+    skillDownloads: "downloads",
+    skillInstallEffect: "Installation takes effect immediately and starts a new conversation.",
+    done: "Done",
   },
 };
 
@@ -279,9 +347,15 @@ let online = false;
 let connectionLabel = "";
 let runtimeModel = "";
 let activeView = "chat";
-let capabilitiesState = { status: "loading", tools: [], skills: [], model: "" };
+let capabilitiesState = { status: "loading", tools: [], skills: [], skillDetails: {}, model: "" };
 let settingsData = { current: null, presets: fallbackPresets };
 let settingsBusy = false;
+let skillBusy = false;
+let skillSources = [
+  { id: "tencent", name: "Tencent SkillHub", homepage: "https://skillhub.cn", recommended: true },
+  { id: "clawhub", name: "ClawHub", homepage: "https://clawhub.ai" },
+];
+let skillSearchState = { status: "idle", results: [], error: "" };
 const traceState = {};
 
 const userIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/></svg>`;
@@ -324,19 +398,18 @@ function mergePresets(serverPresets) {
   return [...merged.values()];
 }
 
-function setActiveView(view, focusTab = false) {
+function setActiveView(view, focusControl = false) {
   activeView = view === "capabilities" ? "capabilities" : "chat";
   const showCapabilities = activeView === "capabilities";
   workspace.classList.toggle("capabilities-active", showCapabilities);
   chatView.classList.toggle("hidden", showCapabilities);
   capabilitiesView.classList.toggle("hidden", !showCapabilities);
-  chatTab.classList.toggle("active", !showCapabilities);
-  capabilitiesTab.classList.toggle("active", showCapabilities);
-  chatTab.setAttribute("aria-selected", String(!showCapabilities));
-  capabilitiesTab.setAttribute("aria-selected", String(showCapabilities));
-  chatTab.tabIndex = showCapabilities ? -1 : 0;
-  capabilitiesTab.tabIndex = showCapabilities ? 0 : -1;
-  if (focusTab) (showCapabilities ? capabilitiesTab : chatTab).focus();
+  capabilitiesButton.classList.toggle("active", showCapabilities);
+  capabilitiesButton.setAttribute("aria-pressed", String(showCapabilities));
+  if (focusControl) {
+    if (showCapabilities) capabilitiesButton.focus();
+    else input.focus();
+  }
 }
 
 function renderCapabilityState(container, message, isError = false) {
@@ -350,7 +423,11 @@ function renderCapabilityState(container, message, isError = false) {
 function capabilityDescription(kind, name) {
   const group = kind === "tool" ? capabilityCatalog.tools : capabilityCatalog.skills;
   const fallbackKey = kind === "tool" ? "unknownToolDescription" : "unknownSkillDescription";
-  return group[name]?.[locale] || text(fallbackKey);
+  if (group[name]?.[locale]) return group[name][locale];
+  if (kind === "skill" && capabilitiesState.skillDetails[name]?.description) {
+    return capabilitiesState.skillDetails[name].description;
+  }
+  return text(fallbackKey);
 }
 
 function renderCapabilityGrid(container, kind, items) {
@@ -366,6 +443,15 @@ function renderCapabilityGrid(container, kind, items) {
     const description = document.createElement("p");
     description.textContent = capabilityDescription(kind, name);
     card.append(badge, title, description);
+    if (kind === "skill") {
+      const detail = capabilitiesState.skillDetails[name];
+      if (detail?.source && detail.source !== "builtin") {
+        const source = document.createElement("small");
+        source.className = "capability-source";
+        source.textContent = detail.source === "tencent" ? "Tencent SkillHub" : detail.source === "clawhub" ? "ClawHub" : detail.source;
+        card.append(source);
+      }
+    }
     container.append(card);
   });
 }
@@ -399,6 +485,166 @@ function normalizeCapabilityNames(values) {
   if (!Array.isArray(values)) return [];
   return [...new Set(values.map((value) => String(value).trim()).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right));
+}
+
+function renderSkillSourceOptions() {
+  const selected = skillSourceSelect.value || "tencent";
+  skillSourceSelect.replaceChildren();
+  skillSources.forEach((source) => {
+    const option = document.createElement("option");
+    option.value = source.id;
+    option.textContent = source.id === "tencent" ? text("sourceTencent") : source.id === "clawhub" ? text("sourceClawHub") : source.name;
+    skillSourceSelect.append(option);
+  });
+  skillSourceSelect.value = skillSources.some((source) => source.id === selected) ? selected : "tencent";
+}
+
+function setSkillInstallerStatus(message, isError = false) {
+  skillInstallerStatus.textContent = message || "";
+  skillInstallerStatus.classList.toggle("error", isError);
+}
+
+function renderSkillSearchResults() {
+  skillSearchResults.replaceChildren();
+  if (skillSearchState.status !== "ready" || skillSearchState.results.length === 0) {
+    const state = document.createElement("div");
+    state.className = "skill-search-empty";
+    if (skillSearchState.status === "loading") state.textContent = text("skillSearchLoading");
+    else if (skillSearchState.status === "error") state.textContent = skillSearchState.error || text("skillSearchFailed");
+    else if (skillSearchState.status === "ready") state.textContent = text("skillNoResults");
+    else state.textContent = text("skillSearchPrompt");
+    skillSearchResults.append(state);
+    return;
+  }
+
+  const numberFormat = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", { notation: "compact", maximumFractionDigits: 1 });
+  skillSearchState.results.forEach((result) => {
+    const card = document.createElement("article");
+    card.className = "skill-result-card";
+    const body = document.createElement("div");
+
+    const badges = document.createElement("div");
+    badges.className = "skill-result-badges";
+    const sourceBadge = document.createElement("span");
+    sourceBadge.className = "skill-source-badge";
+    sourceBadge.textContent = result.source === "tencent" ? "Tencent SkillHub" : "ClawHub";
+    badges.append(sourceBadge);
+    if (result.version) {
+      const versionBadge = document.createElement("span");
+      versionBadge.className = "skill-version-badge";
+      versionBadge.textContent = `v${result.version}`;
+      badges.append(versionBadge);
+    }
+    if (result.owner) {
+      const owner = document.createElement("span");
+      owner.className = "skill-result-owner";
+      owner.textContent = `@${result.owner}`;
+      badges.append(owner);
+    }
+
+    const title = document.createElement("h3");
+    title.textContent = result.name || result.slug;
+    const summary = document.createElement("p");
+    summary.className = "skill-result-summary";
+    summary.textContent = (locale === "zh" ? result.summary_zh : "") || result.summary || text("unknownSkillDescription");
+    const meta = document.createElement("p");
+    meta.className = "skill-result-meta";
+    meta.textContent = result.downloads ? `${numberFormat.format(result.downloads)} ${text("skillDownloads")}` : result.slug;
+    body.append(badges, title, summary, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "skill-result-actions";
+    const sourceLink = document.createElement("a");
+    sourceLink.textContent = text("viewSource");
+    sourceLink.href = result.url;
+    sourceLink.target = "_blank";
+    sourceLink.rel = "noreferrer noopener";
+    const installButton = document.createElement("button");
+    installButton.className = result.installed ? "button-secondary compact-button" : "button-primary compact-button";
+    installButton.type = "button";
+    installButton.textContent = result.installed ? text("installedAction") : text("installAction");
+    installButton.disabled = result.installed || skillBusy;
+    installButton.addEventListener("click", () => installRemoteSkill(result));
+    actions.append(sourceLink, installButton);
+    card.append(body, actions);
+    skillSearchResults.append(card);
+  });
+}
+
+function setSkillBusy(value) {
+  skillBusy = value;
+  installSkillButton.disabled = value || busy;
+  skillInstallerCloseButton.disabled = value;
+  skillInstallerDoneButton.disabled = value;
+  skillSourceSelect.disabled = value;
+  skillQueryInput.disabled = value;
+  searchSkillsButton.disabled = value;
+  renderSkillSearchResults();
+}
+
+function openSkillInstaller() {
+  if (busy || skillBusy) return;
+  renderSkillSourceOptions();
+  renderSkillSearchResults();
+  if (typeof skillInstallerDialog.showModal === "function") skillInstallerDialog.showModal();
+  else skillInstallerDialog.setAttribute("open", "");
+  skillQueryInput.focus();
+}
+
+function closeSkillInstaller() {
+  if (skillBusy) return;
+  if (typeof skillInstallerDialog.close === "function") skillInstallerDialog.close();
+  else skillInstallerDialog.removeAttribute("open");
+  installSkillButton.focus();
+}
+
+async function searchRemoteSkills() {
+  if (skillBusy || !skillSearchForm.reportValidity()) return;
+  skillSearchState = { status: "loading", results: [], error: "" };
+  setSkillInstallerStatus(text("skillSearchLoading"));
+  setSkillBusy(true);
+  try {
+    const query = encodeURIComponent(skillQueryInput.value.trim());
+    const source = encodeURIComponent(skillSourceSelect.value);
+    const payload = await requestJSON(`/api/skills/search?source=${source}&q=${query}`);
+    skillSearchState = { status: "ready", results: Array.isArray(payload.results) ? payload.results : [], error: "" };
+    setSkillInstallerStatus("");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : text("requestFailed");
+    skillSearchState = { status: "error", results: [], error: message };
+    setSkillInstallerStatus(`${text("skillSearchFailed")}: ${message}`, true);
+  } finally {
+    setSkillBusy(false);
+  }
+}
+
+async function installRemoteSkill(result) {
+  if (skillBusy || result.installed) return;
+  if (!window.confirm(`${text("installConfirm")} “${result.name || result.slug}”?`)) return;
+  setSkillInstallerStatus(text("installingSkill"));
+  setSkillBusy(true);
+  try {
+    await requestJSON("/api/skills/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source: result.source,
+        slug: result.slug,
+        owner: result.owner || "",
+        version: result.version || "",
+      }),
+    });
+    skillSearchState.results = skillSearchState.results.map((item) =>
+      item.source === result.source && item.slug === result.slug && item.owner === result.owner ? { ...item, installed: true } : item
+    );
+    await startNewConversation(false);
+    await refreshHealth();
+    setSkillInstallerStatus(text("installSucceeded"));
+  } catch (error) {
+    setSkillInstallerStatus(error instanceof Error ? error.message : text("requestFailed"), true);
+  } finally {
+    setSkillBusy(false);
+  }
 }
 
 function updateAPIKeyHint() {
@@ -577,7 +823,9 @@ function applyLocale() {
   connection.title = online ? connectionLabel : text("offline");
   document.querySelectorAll(".trace-step").forEach((step) => renderTrace(step.dataset.stage));
   renderProviderOptions();
+  renderSkillSourceOptions();
   renderCapabilities();
+  renderSkillSearchResults();
   updateProviderFields(false);
   toggleAPIKeyButton.textContent = apiKeyInput.type === "password" ? text("showSecret") : text("hideSecret");
 }
@@ -588,6 +836,7 @@ function setBusy(value) {
   sendButton.disabled = value;
   newChatButton.disabled = value;
   settingsButton.disabled = value || settingsBusy;
+  installSkillButton.disabled = value || skillBusy;
 }
 
 function setSettingsBusy(value) {
@@ -816,7 +1065,7 @@ languageToggle.addEventListener("click", () => {
   localStorage.setItem("openkitty-light-locale", locale);
   applyLocale();
   if (activeView === "chat") input.focus();
-  else capabilitiesTab.focus();
+  else capabilitiesButton.focus();
 });
 
 async function startNewConversation(resetRemote = true) {
@@ -827,7 +1076,7 @@ async function startNewConversation(resetRemote = true) {
   messages.querySelectorAll(".message").forEach((item) => item.remove());
   emptyState.classList.remove("hidden");
   resetTrace();
-  input.focus();
+  if (activeView === "chat") input.focus();
   if (resetRemote) {
     await fetch("/api/reset", {
       method: "POST",
@@ -860,16 +1109,15 @@ newChatButton.addEventListener("click", () => {
   startNewConversation(true);
 });
 
-chatTab.addEventListener("click", () => setActiveView("chat"));
-capabilitiesTab.addEventListener("click", () => setActiveView("capabilities"));
-[chatTab, capabilitiesTab].forEach((tab) => {
-  tab.addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const targetView = event.key === "ArrowLeft" || event.key === "Home" ? "chat" : "capabilities";
-    setActiveView(targetView, true);
-  });
+capabilitiesButton.addEventListener("click", () => setActiveView(activeView === "capabilities" ? "chat" : "capabilities", true));
+backToChatButton.addEventListener("click", () => setActiveView("chat", true));
+installSkillButton.addEventListener("click", openSkillInstaller);
+skillSearchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  searchRemoteSkills();
 });
+skillInstallerCloseButton.addEventListener("click", closeSkillInstaller);
+skillInstallerDoneButton.addEventListener("click", closeSkillInstaller);
 
 settingsButton.addEventListener("click", openModelSettings);
 settingsCloseButton.addEventListener("click", closeModelSettings);
@@ -904,15 +1152,39 @@ settingsDialog.addEventListener("click", (event) => {
   if (!inside) closeModelSettings();
 });
 
+skillInstallerDialog.addEventListener("cancel", (event) => {
+  if (skillBusy) event.preventDefault();
+});
+
+skillInstallerDialog.addEventListener("click", (event) => {
+  if (event.target !== skillInstallerDialog || skillBusy) return;
+  const rect = skillInstallerDialog.getBoundingClientRect();
+  const inside = event.clientX >= rect.left && event.clientX <= rect.right &&
+    event.clientY >= rect.top && event.clientY <= rect.bottom;
+  if (!inside) closeSkillInstaller();
+});
+
 async function refreshHealth() {
   try {
     const health = await requestJSON("/api/health");
+    const skillPayload = await requestJSON("/api/skills").catch(() => null);
     online = true;
     runtimeModel = health.model || "";
+    const skillDetails = {};
+    if (Array.isArray(skillPayload?.skills)) {
+      skillPayload.skills.forEach((skill) => {
+        if (skill?.name) skillDetails[String(skill.name)] = skill;
+      });
+    }
+    if (Array.isArray(skillPayload?.sources) && skillPayload.sources.length) {
+      skillSources = skillPayload.sources;
+      renderSkillSourceOptions();
+    }
     capabilitiesState = {
       status: "ready",
       tools: normalizeCapabilityNames(health.tools),
       skills: normalizeCapabilityNames(health.skills),
+      skillDetails,
       model: runtimeModel,
     };
     connectionLabel = `${health.mode} · ${health.model}`;
@@ -924,7 +1196,7 @@ async function refreshHealth() {
     renderCapabilities();
   } catch (_) {
     online = false;
-    if (capabilitiesState.status !== "ready") capabilitiesState = { status: "error", tools: [], skills: [], model: "" };
+    if (capabilitiesState.status !== "ready") capabilitiesState = { status: "error", tools: [], skills: [], skillDetails: {}, model: "" };
     connection.classList.add("offline");
     connection.title = text("offline");
     renderCapabilities();

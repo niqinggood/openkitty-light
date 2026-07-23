@@ -8,7 +8,7 @@
 
 1. 读取并校验 YAML。
 2. 根据 `agent.demo` 创建教学模型或 compatible 模型客户端。
-3. 根据 `agent.enabled_skills` 加载内置 Skill 并追加到 system context。
+3. 根据 `agent.enabled_skills` 加载内置 Skill，再合并 `.openkitty-light/skills/` 中用户明确安装的文本型 Skill，并追加到 system context。
 4. 根据 `agent.enabled_tools` 注册 `weather`、`search`、`datetime`、`calculator`。
 5. 创建一个 `Agent`，注入模型、Skill 名称、工具注册表和运行限制。
 6. 启动可选的飞书/QQ Channel。

@@ -16,6 +16,13 @@
         <span>OpenKitty Light</span>
       </a>
       <div class="status-icons" data-i18n-aria="connectionStatus" aria-label="连接状态">
+        <button id="capabilities-button" class="settings-button capabilities-button" type="button" aria-pressed="false" data-i18n-aria="openCapabilities" aria-label="打开 Kitty 能力">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 4.5 7v10L12 21l7.5-4V7L12 3Z"></path>
+            <path d="m4.8 7.2 7.2 4 7.2-4M12 11.2V21"></path>
+          </svg>
+          <span data-i18n="capabilitiesButton">Kitty 能力</span>
+        </button>
         <button id="settings-button" class="settings-button" type="button" data-i18n-aria="openSettings" aria-label="模型设置">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
@@ -60,12 +67,7 @@
       </aside>
 
       <main class="main-panel">
-        <nav class="content-tabs" role="tablist" data-i18n-aria="mainTabsLabel" aria-label="主页面">
-          <button id="chat-tab" class="content-tab active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-i18n="chatTab">对话</button>
-          <button id="capabilities-tab" class="content-tab" type="button" role="tab" aria-selected="false" aria-controls="capabilities-view" tabindex="-1" data-i18n="capabilitiesTab">Kitty 能力</button>
-        </nav>
-
-        <section id="chat-view" class="chat-panel" role="tabpanel" aria-labelledby="chat-tab">
+        <section id="chat-view" class="chat-panel" aria-label="对话">
           <div id="messages" class="messages" aria-live="polite">
             <div id="empty-state" class="empty-state">
               <span class="empty-mark"><img src="/brand.png" alt=""></span>
@@ -83,9 +85,12 @@
           </form>
         </section>
 
-        <section id="capabilities-view" class="capabilities-panel hidden" role="tabpanel" aria-labelledby="capabilities-tab">
+        <section id="capabilities-view" class="capabilities-panel hidden" data-i18n-aria="capabilitiesTitle" aria-label="认识 Kitty 的能力">
           <div class="capabilities-inner">
             <div class="capabilities-hero">
+              <div class="capabilities-hero-actions">
+                <button id="back-to-chat" class="button-secondary compact-button" type="button" data-i18n="backToChat">返回对话</button>
+              </div>
               <p class="capabilities-eyebrow" data-i18n="capabilitiesEyebrow">RUNTIME CAPABILITIES</p>
               <h1 data-i18n="capabilitiesTitle">认识 Kitty 的能力</h1>
               <p data-i18n="capabilitiesDescription">这里展示当前实例真正启用的工具与 Skill，帮助你理解 Agent 如何把模型、工具和工作流组合起来。</p>
@@ -126,7 +131,10 @@
                   <p class="section-index">02</p>
                   <h2 id="skills-heading" data-i18n="skillsHeading">已启用 Skills</h2>
                 </div>
-                <p data-i18n="skillsHeadingDescription">加载到系统提示中的教学工作流与知识。</p>
+                <div class="capability-heading-actions">
+                  <p data-i18n="skillsHeadingDescription">加载到系统提示中的教学工作流与知识。</p>
+                  <button id="install-skill" class="button-primary compact-button" type="button" data-i18n="installSkill">安装 Skill</button>
+                </div>
               </div>
               <div id="skills-grid" class="capability-grid" aria-live="polite"></div>
             </section>
@@ -213,6 +221,50 @@
         <button id="settings-cancel" class="button-secondary" type="button" data-i18n="cancel">取消</button>
         <button id="test-settings" class="button-secondary" type="button" data-i18n="testConnection">测试连接</button>
         <button id="save-settings" class="button-primary" type="submit" data-i18n="applySettings">测试并应用</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="skill-installer-dialog" class="settings-dialog skill-dialog" aria-labelledby="skill-installer-title">
+    <form id="skill-search-form" class="settings-form skill-form">
+      <div class="settings-header">
+        <div>
+          <p class="settings-eyebrow" data-i18n="skillStoreEyebrow">TEXT-ONLY SKILL STORE</p>
+          <h2 id="skill-installer-title" data-i18n="skillInstallerTitle">安装 Skill</h2>
+          <p class="settings-subtitle" data-i18n="skillInstallerSubtitle">从腾讯 SkillHub 或 ClawHub（龙虾 Hub）搜索，并把选中的 SKILL.md 热加载到当前 Agent。</p>
+        </div>
+        <button id="skill-installer-close" class="settings-close" type="button" data-i18n-aria="closeSkillInstaller" aria-label="关闭 Skill 安装器">×</button>
+      </div>
+
+      <div class="skill-safety-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.8 8.2 7 10 4.2-1.8 7-5.3 7-10V6l-7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+        <div>
+          <strong data-i18n="textOnlyTitle">安全的文本模式</strong>
+          <p data-i18n="textOnlyDescription">只保存 SKILL.md，不下载或执行第三方脚本、二进制与依赖。依赖 Kitty 当前 Tools 的步骤才能实际运行。</p>
+        </div>
+      </div>
+
+      <div class="skill-search-controls">
+        <label class="field-group" for="skill-source-select">
+          <span data-i18n="skillSourceLabel">来源</span>
+          <select id="skill-source-select" required>
+            <option value="tencent">腾讯 SkillHub（国内优先）</option>
+            <option value="clawhub">ClawHub（龙虾 Hub）</option>
+          </select>
+        </label>
+        <label class="field-group skill-query-field" for="skill-query-input">
+          <span data-i18n="skillQueryLabel">搜索 Skill</span>
+          <input id="skill-query-input" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="skillQueryPlaceholder" placeholder="例如：写作、GitHub、weather" required>
+        </label>
+        <button id="search-skills" class="button-primary skill-search-button" type="submit" data-i18n="searchSkills">搜索</button>
+      </div>
+
+      <p id="skill-installer-status" class="settings-status" role="status" aria-live="polite"></p>
+      <div id="skill-search-results" class="skill-search-results" aria-live="polite"></div>
+
+      <div class="skill-dialog-footer">
+        <p data-i18n="skillInstallEffect">安装后立即生效，并会开始一段新对话。</p>
+        <button id="skill-installer-done" class="button-secondary" type="button" data-i18n="done">完成</button>
       </div>
     </form>
   </dialog>

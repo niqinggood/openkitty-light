@@ -124,6 +124,36 @@ Content-Type: application/json
 
 重置会同时清除内存上下文和该 ID 的本机会话文件。
 
+## Skill 目录、搜索与安装
+
+```http
+GET /api/skills
+```
+
+返回当前内置/已安装 Skill、可用来源和安装策略。`text_only: true` 与 `executes_scripts: false` 表示运行时只导入 Markdown 提示模块。
+
+```http
+GET /api/skills/search?source=tencent&q=写作
+GET /api/skills/search?source=clawhub&q=github
+```
+
+`source` 支持 `tencent`（腾讯 SkillHub，国内默认）和 `clawhub`。搜索结果包含来源、slug、作者、版本、摘要、下载量、审阅页链接和本机是否已安装；服务端会限制查询长度、上游响应大小和请求时间。
+
+```http
+POST /api/skills/install
+Content-Type: application/json
+
+{
+  "source": "tencent",
+  "slug": "example-skill",
+  "version": "1.0.0"
+}
+```
+
+ClawHub 允许不同作者使用相同 slug，因此从该来源安装时还要传搜索结果中的 `owner`。安装流程只请求来源详情、安全状态和 `SKILL.md`，校验 UTF-8、大小、frontmatter、名称与路径后写入 `.openkitty-light/skills/<name>/`；不会获取 ZIP、运行安装脚本或自动补依赖。成功返回 `201`，立即热加载 Skill，并清空已有会话以避免中途改变 system prompt。
+
+安装接口拒绝跨 Origin 浏览器请求。无效输入返回 `400`，重复名称返回 `409`，来源标记为可疑时返回 `422`，上游不可用返回 `502`。
+
 ## 模型设置
 
 ```http

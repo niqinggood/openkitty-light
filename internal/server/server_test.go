@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,7 +16,9 @@ import (
 	appconfig "github.com/niqinggood/openkitty-light/internal/config"
 	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 	"github.com/niqinggood/openkitty-light/internal/provider"
+	"github.com/niqinggood/openkitty-light/internal/skillsettings"
 	toolkit "github.com/niqinggood/openkitty-light/internal/tools"
+	skillcatalog "github.com/niqinggood/openkitty-light/skills"
 )
 
 func TestWebUIContainsBilingualControls(t *testing.T) {
@@ -33,10 +36,12 @@ func TestWebUIContainsBilingualControls(t *testing.T) {
 		`data-i18n="newChat"`,
 		"settings-button",
 		"model-settings-dialog",
-		`id="chat-tab"`,
-		`id="capabilities-tab"`,
+		`id="capabilities-button"`,
+		`id="back-to-chat"`,
 		`id="tools-grid"`,
 		`id="skills-grid"`,
+		`id="install-skill"`,
+		`id="skill-installer-dialog"`,
 		`<option value="demo">`,
 		`<option value="custom">`,
 		`data-i18n="providerHint"`,
@@ -213,5 +218,70 @@ func TestHealthReturnsSafeAgentStatus(t *testing.T) {
 	if response.Header().Get("Cache-Control") != "no-store" || payload.Agent.MaxSteps != 3 || payload.Agent.Sessions != 0 ||
 		len(payload.Agent.Skills) != 1 || len(payload.Tools) != 1 || payload.Tools[0] != "calculator" || len(payload.Skills) != 1 {
 		t.Fatalf("unexpected health payload: %#v", payload)
+	}
+}
+
+func TestSkillAPISearchesAndInstallsTextOnlySkill(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/skills":
+			writeJSON(w, http.StatusOK, map[string]any{"code": 0, "data": map[string]any{"skills": []map[string]any{{
+				"name": "Lesson Helper", "slug": "lesson-helper", "description": "Plan a lesson", "version": "1.0.0",
+			}}}})
+		case "/api/v1/skills/lesson-helper":
+			writeJSON(w, http.StatusOK, map[string]any{"latestVersion": map[string]string{"version": "1.0.0"}})
+		case "/api/v1/skills/lesson-helper/file":
+			w.Header().Set("Content-Type", "text/markdown")
+			_, _ = io.WriteString(w, "---\nname: lesson-helper\ndescription: Plan a clear lesson.\n---\n\n# Lesson\n\nUse goals, examples, and a recap.")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
+	builtin := skillcatalog.Definition{Name: "daily-assistant", Description: "Daily help", Instructions: "Help."}
+	controller, err := skillsettings.New(filepath.Join(t.TempDir(), "skills"), "base", []skillcatalog.Definition{builtin}, skillsettings.Options{
+		Client: upstream.Client(), TencentAPIBase: upstream.URL, ClawHubAPIBase: upstream.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{
+		SystemPrompt: skillcatalog.AppendToPrompt("base", controller.Definitions()),
+		Skills:       skillcatalog.Names(controller.Definitions()),
+	})
+	controller.Bind(runner)
+	handler := New(runner, Config{Mode: "demo", ModelName: "demo", SkillSettings: controller}).Handler()
+
+	searchRequest := httptest.NewRequest(http.MethodGet, "/api/skills/search?source=tencent&q=lesson", nil)
+	searchResponse := httptest.NewRecorder()
+	handler.ServeHTTP(searchResponse, searchRequest)
+	if searchResponse.Code != http.StatusOK || !strings.Contains(searchResponse.Body.String(), `"slug":"lesson-helper"`) {
+		t.Fatalf("search status=%d body=%s", searchResponse.Code, searchResponse.Body.String())
+	}
+
+	crossOriginRequest := httptest.NewRequest(http.MethodPost, "/api/skills/install", bytes.NewBufferString(`{"source":"tencent","slug":"lesson-helper"}`))
+	crossOriginRequest.Header.Set("Origin", "https://attacker.example")
+	crossOriginResponse := httptest.NewRecorder()
+	handler.ServeHTTP(crossOriginResponse, crossOriginRequest)
+	if crossOriginResponse.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin install status=%d body=%s", crossOriginResponse.Code, crossOriginResponse.Body.String())
+	}
+
+	body := bytes.NewBufferString(`{"source":"tencent","slug":"lesson-helper","version":"1.0.0"}`)
+	installRequest := httptest.NewRequest(http.MethodPost, "/api/skills/install", body)
+	installRequest.Header.Set("Content-Type", "application/json")
+	installResponse := httptest.NewRecorder()
+	handler.ServeHTTP(installResponse, installRequest)
+	if installResponse.Code != http.StatusCreated || !strings.Contains(installResponse.Body.String(), `"text_only":true`) {
+		t.Fatalf("install status=%d body=%s", installResponse.Code, installResponse.Body.String())
+	}
+
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/skills", nil)
+	listResponse := httptest.NewRecorder()
+	handler.ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), `"executes_scripts":false`) ||
+		!strings.Contains(listResponse.Body.String(), `"name":"lesson-helper"`) {
+		t.Fatalf("list status=%d body=%s", listResponse.Code, listResponse.Body.String())
 	}
 }

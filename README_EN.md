@@ -30,7 +30,7 @@ OpenKitty Light is a compact Go agent example distilled from the engineering exp
 user input → model decision → tool call → tool result → model reply
 ```
 
-The project is currently around 3,000 lines of Go. The default demo mode needs no model key, so the full orchestration path is visible after one command.
+The project currently has about 4,800 lines of core Go code. The default demo mode needs no model key, so the full orchestration path is visible after one command.
 
 ## Real Web run
 
@@ -46,10 +46,10 @@ The project is currently around 3,000 lines of Go. The default demo mode needs n
 | --- | --- |
 | Single agent loop | Model/tool iterations are capped by `max_steps`, followed by a safe finalization call |
 | Four safe tools | `weather`, `search`, `datetime`, and `calculator`; none can write to external systems |
-| One built-in skill | `daily-assistant` demonstrates summarizing, translating, polishing, action-item extraction, and short planning |
+| Extensible Skills | Built-in `daily-assistant`, plus text-only `SKILL.md` installation from Tencent SkillHub or ClawHub |
 | Chinese and English | The Web UI switches languages; Demo and real models follow the user's language |
 | Observable execution | Web and CLI expose input, model, tool, and reply trace events |
-| Capability teaching view | The Web **Kitty capabilities** tab reads and explains the current model, Tools, and Skills from the runtime |
+| Capability teaching view | **Kitty capabilities** sits beside **Model** and explains the runtime model, Tools, and Skills |
 | Multiple entry points | Web, interactive CLI, one-shot CLI, JSON APIs, Feishu, and QQ |
 | Web model settings | Test and hot-switch common providers or a custom OpenAI-compatible endpoint in the browser |
 | Recoverable sessions | Each `session_id` has isolated bounded context; redacted JSONL restores it after a refresh or restart |
@@ -66,7 +66,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-The app tries to open your browser automatically. If `8090` is occupied, it tries `8091`, `8092`, and so on, then prints the final URL in the terminal. The browser remembers the current `session_id`, so recent messages return after a refresh or service restart. The **Kitty capabilities** tab shows the model, Tools, and Skills actually enabled by this runtime. Once the page opens, try either language:
+The app tries to open your browser automatically. If `8090` is occupied, it tries `8091`, `8092`, and so on, then prints the final URL in the terminal. The browser remembers the current `session_id`, so recent messages return after a refresh or service restart. **Kitty capabilities**, beside **Model** in the header, shows the runtime model, Tools, and Skills and can install additional Skills. Once the page opens, try either language:
 
 ```text
 What's the weather in Hangzhou?
@@ -176,7 +176,9 @@ The model only requests a tool. Go code retains the actual execution authority i
 
 ## Skill and tools
 
-[`daily-assistant`](skills/daily-assistant/SKILL.md) is the only built-in Skill. It is plain, inspectable Markdown loaded from YAML and embedded into the final binary. It adds workflow guidance but cannot execute external actions.
+[`daily-assistant`](skills/daily-assistant/SKILL.md) is the default built-in Skill. It is plain, inspectable Markdown loaded from YAML and embedded into the final binary. It adds workflow guidance but cannot execute external actions.
+
+The Web **Kitty capabilities → Install Skill** flow supports [Tencent SkillHub](https://skillhub.cn/) and [ClawHub](https://clawhub.ai/). It reads, validates, and stores only `SKILL.md` under the Git-ignored `.openkitty-light/skills/` directory, then hot-loads the prompt and starts a new conversation. It never downloads or executes package scripts, binaries, or dependencies. Third-party Skills remain untrusted prompt content, and steps work only when the required capability already exists among Kitty's four Tools.
 
 | Tool | Source | API key | Purpose |
 | --- | --- | --- | --- |
@@ -208,6 +210,7 @@ agent:
 | [`internal/agent/session.go`](internal/agent/session.go) | Session locks, redacted JSONL, crash recovery, and reset |
 | [`internal/agent/registry.go`](internal/agent/registry.go) | Tool registration and execution boundary |
 | [`skills/embed.go`](skills/embed.go) | Built-in Skill loading and prompt composition |
+| [`internal/skillsettings/controller.go`](internal/skillsettings/controller.go) | Registry search, text-only validation, persistence, and hot loading |
 | [`internal/provider/compatible.go`](internal/provider/compatible.go) | OpenAI-compatible HTTP adapter |
 | [`internal/provider/demo.go`](internal/provider/demo.go) | Bilingual deterministic teaching model |
 | [`internal/server/server.go`](internal/server/server.go) | Web UI and JSON APIs |
@@ -220,7 +223,7 @@ For a complete source walkthrough, see [Code Walkthrough](docs/code-walkthrough.
 - Automatic long-term memory and shared/database-backed sessions
 - Cron, goals, and multi-agent orchestration
 - Shell and filesystem write tools
-- Dynamic MCP or Skill marketplaces
+- Dynamic MCP servers or executable plugin marketplaces
 - Public authentication and multi-tenancy
 - Production-grade general web crawling
 

@@ -6,6 +6,7 @@
 
 - 新代码应服务于“理解最小 Agent 启动与工具调度链路”。
 - 主仓库保持单 Agent、单模型运行时，以及 `weather`、`search`、`datetime`、`calculator` 四个安全工具。
+- 第三方 Skill 只作为不可信 `SKILL.md` 文本加载；不要自动执行来源包中的脚本、二进制或依赖安装器。
 - Channel 只保留飞书与 QQ 的文本适配器。
 - 优先扩展示例接口和学习文档，不一次引入完整平台或重型基础设施。
 - 总体代码长期控制在 1 万行以内；新增依赖需要说明必要性。
@@ -23,7 +24,7 @@
 ## 提交前
 
 ```bash
-gofmt -w ./cmd ./internal
+gofmt -w ./cmd ./internal ./skills
 go test ./...
 go vet ./...
 go build ./cmd/openkitty-light

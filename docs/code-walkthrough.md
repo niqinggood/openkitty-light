@@ -26,6 +26,7 @@ internal/
 │  ├─ demo.go              无密钥教学模型
 │  └─ compatible.go        OpenAI-compatible HTTP 适配器
 ├─ modelsettings/          Web 模型校验、持久化与热切换
+├─ skillsettings/          SkillHub / ClawHub 搜索、文本校验、持久化与热加载
 ├─ tools/
 │  ├─ weather.go           Open-Meteo 天气查询
 │  ├─ search.go            Bing RSS 轻量搜索
@@ -48,15 +49,15 @@ skills/
 1. 读取 `-config`、`-mode`、`-addr` 和 `-message` 参数；
 2. 加载并严格校验主 YAML 与可选的 Web 模型设置覆盖；
 3. 根据 `agent.demo` 选择 Demo 模型或真实 HTTP Provider；
-4. 加载配置中启用的内置 Skill；
+4. 加载配置中启用的内置 Skill，以及本机已安装的文本型 Skill；
 5. 只注册配置中启用的四个安全工具；
 6. 创建 Tool Registry、Session Store 和 Agent；
-7. 创建 Web 模型设置 Controller，使模型可以安全热切换；
+7. 创建 Web 模型设置与 Skill 设置 Controller，使模型和文本能力可以安全热切换；
 8. 根据模式启动单次 CLI、交互 CLI 或 Web；
 9. 启动配置中启用的飞书 / QQ channel；
 10. 监听退出信号并做 Web 服务的优雅关闭。
 
-这是一种显式的依赖注入：没有全局容器，也没有隐藏的插件扫描。对教学项目而言，在一个文件里看到“模型、工具、Agent、入口怎样接起来”比抽象更多工厂更直观。
+这是一种显式的依赖注入：没有全局容器，已安装 Skill 的本机目录也在入口中明确组装。对教学项目而言，在一个文件里看到“模型、工具、Agent、入口怎样接起来”比抽象更多工厂更直观。
 
 三种主要启动路径最终都使用同一个对象：
 
@@ -95,6 +96,8 @@ Web 页面不会任意重写主 YAML。它通过 [`internal/modelsettings/contro
 ### Skill 怎样进入上下文
 
 [`skills/embed.go`](../skills/embed.go)用 `go:embed` 打包 `daily-assistant/SKILL.md`。启动时只加载 YAML 白名单里的名称，校验 frontmatter，并把 Skill 正文追加到基础 system prompt。Skill 本身不会执行函数；它提供工作方法，Tool 才拥有受 Registry 控制的执行入口。
+
+[`internal/skillsettings/controller.go`](../internal/skillsettings/controller.go)还会读取 `.openkitty-light/skills/`，并为 Web 提供腾讯 SkillHub / ClawHub 搜索与安装。远程包只取 `SKILL.md`，frontmatter 和路径通过校验后以不可信文本加入提示词；任何脚本、二进制、依赖声明都不会被执行。热加载会清空旧会话，避免同一段历史中途改变 system prompt。
 
 ## 4. 第三步：先看四个核心数据契约
 

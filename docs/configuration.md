@@ -2,6 +2,8 @@
 
 OpenKitty Light 默认读取项目根目录的 `openkitty-light-config.yaml`。配置保持易读的 YAML 结构，只保留单 Agent、单模型、四个安全工具、一个内置 Skill 和两个 Channel。
 
+Web 安装的第三方文本型 Skill 不改写主 YAML，而是保存在主配置旁边、Git 忽略的 `.openkitty-light/skills/` 中。`agent.enabled_skills` 仍只管理随源码内置的白名单，便于把可信内置内容与用户选择的第三方提示词分开。
+
 ## 加载顺序
 
 启动时按以下顺序得到最终配置：

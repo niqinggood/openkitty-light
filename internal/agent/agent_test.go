@@ -139,6 +139,32 @@ func TestSetModelSwitchesFutureTurnsAndClearsSessions(t *testing.T) {
 	}
 }
 
+func TestSetSkillsSwitchesPromptAndClearsSessions(t *testing.T) {
+	var prompts []string
+	model := modelFunc(func(_ context.Context, messages []Message, _ []ToolSpec) (ModelReply, error) {
+		prompts = append(prompts, messages[0].Content)
+		return ModelReply{Content: fmt.Sprintf("users:%d", countRole(messages, "user"))}, nil
+	})
+	runner := New(model, NewRegistry(), Options{SystemPrompt: "old prompt", Skills: []string{"old-skill"}})
+	if _, err := runner.Run(context.Background(), "same", "one", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.SetSkills("new prompt with note-helper", []string{"note-helper"}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Status().Sessions != 0 {
+		t.Fatal("skill switch did not clear sessions")
+	}
+	reply, err := runner.Run(context.Background(), "same", "two", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "users:1" || len(prompts) != 2 || !strings.Contains(prompts[1], "note-helper") ||
+		len(runner.SkillNames()) != 1 || runner.SkillNames()[0] != "note-helper" {
+		t.Fatalf("reply=%q prompts=%#v skills=%#v", reply, prompts, runner.SkillNames())
+	}
+}
+
 func TestRuntimeModelIdentityIsIncludedAndUpdated(t *testing.T) {
 	var systemPrompts []string
 	model := modelFunc(func(_ context.Context, messages []Message, _ []ToolSpec) (ModelReply, error) {

@@ -25,6 +25,7 @@ import (
 	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 	"github.com/niqinggood/openkitty-light/internal/provider"
 	"github.com/niqinggood/openkitty-light/internal/server"
+	"github.com/niqinggood/openkitty-light/internal/skillsettings"
 	toolkit "github.com/niqinggood/openkitty-light/internal/tools"
 	skillcatalog "github.com/niqinggood/openkitty-light/skills"
 )
@@ -79,10 +80,20 @@ func main() {
 		})
 	}
 
-	loadedSkills, err := skillcatalog.Load(cfg.Agent.EnabledSkills)
+	builtInSkills, err := skillcatalog.Load(cfg.Agent.EnabledSkills)
 	if err != nil {
 		log.Fatal(err)
 	}
+	basePrompt := cfg.Agent.SystemPrompt
+	if strings.TrimSpace(basePrompt) == "" {
+		basePrompt = agent.DefaultSystemPrompt
+	}
+	skillDirectory := filepath.Join(filepath.Dir(configPath), ".openkitty-light", "skills")
+	skillController, err := skillsettings.New(skillDirectory, basePrompt, builtInSkills)
+	if err != nil {
+		log.Fatal(err)
+	}
+	loadedSkills := skillController.Definitions()
 	registeredTools := make([]agent.Tool, 0, 4)
 	if cfg.ToolEnabled("search") {
 		registeredTools = append(registeredTools, toolkit.NewSearch(nil))
@@ -97,10 +108,6 @@ func main() {
 		registeredTools = append(registeredTools, toolkit.NewCalculator())
 	}
 	registry := agent.NewRegistry(registeredTools...)
-	basePrompt := cfg.Agent.SystemPrompt
-	if strings.TrimSpace(basePrompt) == "" {
-		basePrompt = agent.DefaultSystemPrompt
-	}
 	sessionDir := strings.TrimSpace(cfg.Agent.SessionDir)
 	if sessionDir != "" && !filepath.IsAbs(sessionDir) {
 		sessionDir = filepath.Join(filepath.Dir(configPath), sessionDir)
@@ -114,6 +121,7 @@ func main() {
 		MaxToolResultChars: cfg.Agent.MaxToolResultChars,
 		SessionDir:         sessionDir,
 	})
+	skillController.Bind(runner)
 	modelController := modelsettings.New(runner, cfg, loadedConfig.SettingsPath)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -135,7 +143,7 @@ func main() {
 		}
 		return
 	}
-	if err := runWeb(ctx, cfg.Gateway.ListenAddr, runner, modelController, modelMode, modelName); err != nil {
+	if err := runWeb(ctx, cfg.Gateway.ListenAddr, runner, modelController, skillController, modelMode, modelName); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -171,6 +179,7 @@ func runWeb(
 	addr string,
 	runner *agent.Agent,
 	modelController *modelsettings.Controller,
+	skillController *skillsettings.Controller,
 	mode string,
 	modelName string,
 ) error {
@@ -178,6 +187,7 @@ func runWeb(
 		Mode:          mode,
 		ModelName:     modelName,
 		ModelSettings: modelController,
+		SkillSettings: skillController,
 	})
 	listener, listenAddr, err := listenOnAvailablePort(addr)
 	if err != nil {
