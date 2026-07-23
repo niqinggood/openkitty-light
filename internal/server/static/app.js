@@ -28,6 +28,16 @@ const saveSettingsButton = document.querySelector("#save-settings");
 const settingsStatus = document.querySelector("#settings-status");
 const settingsFileName = document.querySelector("#settings-file-name");
 const currentModelLabel = document.querySelector("#current-model-label");
+const workspace = document.querySelector(".workspace");
+const chatTab = document.querySelector("#chat-tab");
+const capabilitiesTab = document.querySelector("#capabilities-tab");
+const chatView = document.querySelector("#chat-view");
+const capabilitiesView = document.querySelector("#capabilities-view");
+const toolsGrid = document.querySelector("#tools-grid");
+const skillsGrid = document.querySelector("#skills-grid");
+const toolCount = document.querySelector("#tool-count");
+const skillCount = document.querySelector("#skill-count");
+const capabilitiesModel = document.querySelector("#capabilities-model");
 
 const copy = {
   zh: {
@@ -37,6 +47,9 @@ const copy = {
     connecting: "正在连接",
     offline: "服务未连接",
     newChat: "新对话",
+    mainTabsLabel: "主页面",
+    chatTab: "对话",
+    capabilitiesTab: "Kitty 能力",
     traceTitle: "运行过程",
     stageInput: "输入",
     stageModel: "模型判断",
@@ -63,6 +76,7 @@ const copy = {
     settingsSubtitle: "选择供应商并立即应用，无需手改 YAML 或重启服务。",
     currentModel: "当前模型",
     providerLabel: "模型供应商",
+    providerHint: "选择“自定义模型”后，可填写任意兼容接口和模型名称。",
     baseURLHint: "填写 API 根地址，不要包含 /chat/completions。",
     modelNameLabel: "模型名称",
     showSecret: "显示",
@@ -86,7 +100,27 @@ const copy = {
     providerDemo: "Demo（免密钥）",
     providerQwen: "阿里云百炼 / Qwen",
     providerOllama: "Ollama（本地）",
-    providerCustom: "自定义 OpenAI 兼容接口",
+    providerCustom: "自定义模型 / OpenAI 兼容接口",
+    capabilitiesEyebrow: "RUNTIME CAPABILITIES",
+    capabilitiesTitle: "认识 Kitty 的能力",
+    capabilitiesDescription: "这里展示当前实例真正启用的工具与 Skill，帮助你理解 Agent 如何把模型、工具和工作流组合起来。",
+    toolsCountLabel: "Tools",
+    skillsCountLabel: "Skills",
+    runtimeModelLabel: "当前模型",
+    toolsConceptTitle: "Tool：可执行动作",
+    toolsConceptDescription: "模型按需传入结构化参数，由程序执行查询或计算，再把结果交还模型。",
+    skillsConceptTitle: "Skill：可复用方法",
+    skillsConceptDescription: "Skill 为 Agent 提供领域知识、步骤和约束，指导模型如何完成一类任务。",
+    toolsHeading: "已启用 Tools",
+    toolsHeadingDescription: "来自本机运行时，可由模型在对话中调用。",
+    skillsHeading: "已启用 Skills",
+    skillsHeadingDescription: "加载到系统提示中的教学工作流与知识。",
+    capabilitiesLoading: "正在读取运行时能力…",
+    capabilitiesUnavailable: "暂时无法读取运行时能力，请确认本机服务已连接。",
+    noTools: "当前没有启用 Tool。",
+    noSkills: "当前没有启用 Skill。",
+    unknownToolDescription: "当前运行时启用的自定义工具，可由模型按需调用。",
+    unknownSkillDescription: "当前运行时加载的自定义 Skill，为 Agent 提供任务方法与约束。",
   },
   en: {
     description: "OpenKitty Light — a minimal project for learning how Go agents work.",
@@ -95,6 +129,9 @@ const copy = {
     connecting: "Connecting",
     offline: "Service disconnected",
     newChat: "New chat",
+    mainTabsLabel: "Main views",
+    chatTab: "Chat",
+    capabilitiesTab: "Kitty capabilities",
     traceTitle: "Run trace",
     stageInput: "Input",
     stageModel: "Model decision",
@@ -121,6 +158,7 @@ const copy = {
     settingsSubtitle: "Choose a provider and apply it immediately—no YAML editing or restart required.",
     currentModel: "Current model",
     providerLabel: "Model provider",
+    providerHint: "Choose Custom model to enter any compatible endpoint and model name.",
     baseURLHint: "Enter the API base URL without /chat/completions.",
     modelNameLabel: "Model name",
     showSecret: "Show",
@@ -144,7 +182,68 @@ const copy = {
     providerDemo: "Demo (no key)",
     providerQwen: "Alibaba Cloud / Qwen",
     providerOllama: "Ollama (local)",
-    providerCustom: "Custom OpenAI-compatible endpoint",
+    providerCustom: "Custom model / OpenAI-compatible",
+    capabilitiesEyebrow: "RUNTIME CAPABILITIES",
+    capabilitiesTitle: "Meet Kitty's capabilities",
+    capabilitiesDescription: "This page shows what this instance actually enables, illustrating how an agent combines a model, tools, and reusable workflows.",
+    toolsCountLabel: "Tools",
+    skillsCountLabel: "Skills",
+    runtimeModelLabel: "Current model",
+    toolsConceptTitle: "Tool: an executable action",
+    toolsConceptDescription: "The model supplies structured arguments, the program performs a query or calculation, and the result returns to the model.",
+    skillsConceptTitle: "Skill: a reusable method",
+    skillsConceptDescription: "A Skill gives the agent domain knowledge, steps, and constraints for completing a class of tasks.",
+    toolsHeading: "Enabled Tools",
+    toolsHeadingDescription: "Reported by the local runtime and callable by the model during a chat.",
+    skillsHeading: "Enabled Skills",
+    skillsHeadingDescription: "Teaching workflows and knowledge loaded into the system prompt.",
+    capabilitiesLoading: "Loading runtime capabilities…",
+    capabilitiesUnavailable: "Runtime capabilities are unavailable. Check that the local service is connected.",
+    noTools: "No Tools are enabled.",
+    noSkills: "No Skills are enabled.",
+    unknownToolDescription: "A custom tool enabled by the current runtime and callable by the model when needed.",
+    unknownSkillDescription: "A custom Skill loaded by the current runtime to guide the agent's workflow and constraints.",
+  },
+};
+
+// Keep the settings form usable even while the API is loading or when an old
+// backend returns an incomplete preset list. Server presets override these
+// values after a successful request.
+const fallbackPresets = [
+  { id: "demo", name: "Demo", model_name: "demo", requires_api_key: false },
+  { id: "custom", name: "Custom model / OpenAI-compatible", requires_api_key: true },
+  { id: "deepseek", name: "DeepSeek", base_url: "https://api.deepseek.com", model_name: "deepseek-v4-flash", requires_api_key: true },
+  { id: "minimax", name: "MiniMax", base_url: "https://api.minimaxi.com/v1", model_name: "MiniMax-M2.7", requires_api_key: true },
+  { id: "openai", name: "OpenAI", base_url: "https://api.openai.com/v1", model_name: "gpt-5-mini", requires_api_key: true },
+  { id: "qwen", name: "Alibaba Cloud / Qwen", base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model_name: "qwen-plus", requires_api_key: true },
+  { id: "kimi", name: "Kimi", base_url: "https://api.moonshot.cn/v1", model_name: "kimi-k3", requires_api_key: true },
+  { id: "ollama", name: "Ollama", base_url: "http://127.0.0.1:11434/v1", model_name: "qwen3:8b", requires_api_key: false },
+];
+
+const capabilityCatalog = {
+  tools: {
+    weather: {
+      zh: "查询城市的当前天气与短期预报，把外部天气结果交给模型组织回答。",
+      en: "Looks up current conditions and a short forecast, then returns the external weather result to the model.",
+    },
+    search: {
+      zh: "执行联网关键词搜索，返回标题、摘要和来源链接，供模型回答当前信息。",
+      en: "Runs a web keyword search and returns titles, snippets, and source links for current-information answers.",
+    },
+    datetime: {
+      zh: "获取当前日期、时间和指定时区信息，避免模型凭记忆猜测时间。",
+      en: "Gets the current date, time, and timezone information instead of asking the model to guess.",
+    },
+    calculator: {
+      zh: "安全执行精确算术计算，让数字结果由程序而不是语言模型完成。",
+      en: "Performs exact arithmetic safely, leaving numeric results to code instead of the language model.",
+    },
+  },
+  skills: {
+    "daily-assistant": {
+      zh: "日常助理工作流：用于总结、翻译、润色、规划，并产出清晰的后续行动。",
+      en: "A daily-assistant workflow for summarization, translation, polishing, planning, and clear next actions.",
+    },
   },
 };
 
@@ -178,7 +277,10 @@ let busy = false;
 let locale = localStorage.getItem("openkitty-light-locale") || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en");
 let online = false;
 let connectionLabel = "";
-let settingsData = null;
+let runtimeModel = "";
+let activeView = "chat";
+let capabilitiesState = { status: "loading", tools: [], skills: [], model: "" };
+let settingsData = { current: null, presets: fallbackPresets };
 let settingsBusy = false;
 const traceState = {};
 
@@ -199,7 +301,7 @@ function providerLabel(preset) {
 }
 
 function renderProviderOptions(selectedProvider) {
-  if (!settingsData?.presets) return;
+  if (!settingsData?.presets?.length) return;
   const selected = selectedProvider || providerSelect.value;
   providerSelect.replaceChildren();
   settingsData.presets.forEach((preset) => {
@@ -208,7 +310,95 @@ function renderProviderOptions(selectedProvider) {
     option.textContent = providerLabel(preset);
     providerSelect.append(option);
   });
-  providerSelect.value = selected || "demo";
+  const selectedExists = settingsData.presets.some((preset) => preset.id === selected);
+  providerSelect.value = selectedExists ? selected : "custom";
+}
+
+function mergePresets(serverPresets) {
+  const merged = new Map(fallbackPresets.map((preset) => [preset.id, { ...preset }]));
+  if (Array.isArray(serverPresets)) {
+    serverPresets.forEach((preset) => {
+      if (preset?.id) merged.set(preset.id, { ...merged.get(preset.id), ...preset });
+    });
+  }
+  return [...merged.values()];
+}
+
+function setActiveView(view, focusTab = false) {
+  activeView = view === "capabilities" ? "capabilities" : "chat";
+  const showCapabilities = activeView === "capabilities";
+  workspace.classList.toggle("capabilities-active", showCapabilities);
+  chatView.classList.toggle("hidden", showCapabilities);
+  capabilitiesView.classList.toggle("hidden", !showCapabilities);
+  chatTab.classList.toggle("active", !showCapabilities);
+  capabilitiesTab.classList.toggle("active", showCapabilities);
+  chatTab.setAttribute("aria-selected", String(!showCapabilities));
+  capabilitiesTab.setAttribute("aria-selected", String(showCapabilities));
+  chatTab.tabIndex = showCapabilities ? -1 : 0;
+  capabilitiesTab.tabIndex = showCapabilities ? 0 : -1;
+  if (focusTab) (showCapabilities ? capabilitiesTab : chatTab).focus();
+}
+
+function renderCapabilityState(container, message, isError = false) {
+  container.replaceChildren();
+  const state = document.createElement("div");
+  state.className = `capability-state${isError ? " error" : ""}`;
+  state.textContent = message;
+  container.append(state);
+}
+
+function capabilityDescription(kind, name) {
+  const group = kind === "tool" ? capabilityCatalog.tools : capabilityCatalog.skills;
+  const fallbackKey = kind === "tool" ? "unknownToolDescription" : "unknownSkillDescription";
+  return group[name]?.[locale] || text(fallbackKey);
+}
+
+function renderCapabilityGrid(container, kind, items) {
+  container.replaceChildren();
+  items.forEach((name) => {
+    const card = document.createElement("article");
+    card.className = "capability-card";
+    const badge = document.createElement("span");
+    badge.className = `capability-kind${kind === "skill" ? " skill" : ""}`;
+    badge.textContent = kind.toUpperCase();
+    const title = document.createElement("h3");
+    title.textContent = name;
+    const description = document.createElement("p");
+    description.textContent = capabilityDescription(kind, name);
+    card.append(badge, title, description);
+    container.append(card);
+  });
+}
+
+function renderCapabilities() {
+  const { status, tools, skills, model } = capabilitiesState;
+  capabilitiesModel.textContent = model || runtimeModel || "—";
+  if (status === "loading") {
+    toolCount.textContent = "—";
+    skillCount.textContent = "—";
+    renderCapabilityState(toolsGrid, text("capabilitiesLoading"));
+    renderCapabilityState(skillsGrid, text("capabilitiesLoading"));
+    return;
+  }
+  if (status === "error") {
+    toolCount.textContent = "—";
+    skillCount.textContent = "—";
+    renderCapabilityState(toolsGrid, text("capabilitiesUnavailable"), true);
+    renderCapabilityState(skillsGrid, text("capabilitiesUnavailable"), true);
+    return;
+  }
+  toolCount.textContent = String(tools.length);
+  skillCount.textContent = String(skills.length);
+  if (tools.length) renderCapabilityGrid(toolsGrid, "tool", tools);
+  else renderCapabilityState(toolsGrid, text("noTools"));
+  if (skills.length) renderCapabilityGrid(skillsGrid, "skill", skills);
+  else renderCapabilityState(skillsGrid, text("noSkills"));
+}
+
+function normalizeCapabilityNames(values) {
+  if (!Array.isArray(values)) return [];
+  return [...new Set(values.map((value) => String(value).trim()).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right));
 }
 
 function updateAPIKeyHint() {
@@ -227,6 +417,61 @@ function assistantIcon() {
   return image;
 }
 
+function assistantLabel() {
+  return runtimeModel ? `OpenKitty Light · ${runtimeModel}` : "OpenKitty Light";
+}
+
+function appendInlineMarkdown(target, value) {
+  const tokenPattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g;
+  let cursor = 0;
+  for (const match of value.matchAll(tokenPattern)) {
+    if (match.index > cursor) target.append(document.createTextNode(value.slice(cursor, match.index)));
+    const token = match[0];
+    if (token.startsWith("**")) {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      target.append(strong);
+    } else if (token.startsWith("`")) {
+      const code = document.createElement("code");
+      code.textContent = token.slice(1, -1);
+      target.append(code);
+    } else {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (linkMatch) {
+        const link = document.createElement("a");
+        link.textContent = linkMatch[1];
+        link.href = linkMatch[2];
+        link.target = "_blank";
+        link.rel = "noreferrer noopener";
+        target.append(link);
+      } else {
+        target.append(document.createTextNode(token));
+      }
+    }
+    cursor = match.index + token.length;
+  }
+  if (cursor < value.length) target.append(document.createTextNode(value.slice(cursor)));
+}
+
+function renderAssistantContent(target, content) {
+  const value = String(content || "");
+  const fencePattern = /```([^\n`]*)\n([\s\S]*?)```/g;
+  target.replaceChildren();
+  let cursor = 0;
+  for (const match of value.matchAll(fencePattern)) {
+    if (match.index > cursor) appendInlineMarkdown(target, value.slice(cursor, match.index));
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    const language = match[1].trim();
+    if (language) code.dataset.language = language;
+    code.textContent = match[2].replace(/\n$/, "");
+    pre.append(code);
+    target.append(pre);
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < value.length) appendInlineMarkdown(target, value.slice(cursor));
+}
+
 function addMessage(role, content, pending = false) {
   emptyState.classList.add("hidden");
   const item = document.createElement("article");
@@ -243,10 +488,11 @@ function addMessage(role, content, pending = false) {
   const author = document.createElement("span");
   author.className = "author";
   author.dataset.role = role;
-  author.textContent = role === "user" ? text("you") : "OpenKitty Light";
+  author.textContent = role === "user" ? text("you") : assistantLabel();
   const body = document.createElement("div");
   body.className = "message-content";
-  body.textContent = content;
+  if (role === "assistant" && !pending) renderAssistantContent(body, content);
+  else body.textContent = content;
   bubble.append(author, body);
   item.append(avatar, bubble);
   messages.append(item);
@@ -331,7 +577,8 @@ function applyLocale() {
   connection.title = online ? connectionLabel : text("offline");
   document.querySelectorAll(".trace-step").forEach((step) => renderTrace(step.dataset.stage));
   renderProviderOptions();
-  updateAPIKeyHint();
+  renderCapabilities();
+  updateProviderFields(false);
   toggleAPIKeyButton.textContent = apiKeyInput.type === "password" ? text("showSecret") : text("hideSecret");
 }
 
@@ -372,9 +619,16 @@ function updateProviderFields(applyPreset) {
 }
 
 function populateModelSettings(payload) {
-  settingsData = payload;
-  const current = payload.current;
-  renderProviderOptions(current.provider);
+  settingsData = {
+    ...payload,
+    current: payload.current,
+    presets: mergePresets(payload.presets),
+  };
+  const current = settingsData.current;
+  const selectedProvider = current.demo
+    ? "demo"
+    : (settingsData.presets.some((preset) => preset.id === current.provider) ? current.provider : "custom");
+  renderProviderOptions(selectedProvider);
   baseURLInput.value = current.base_url || "";
   modelNameInput.value = current.model_name || "";
   apiKeyInput.value = "";
@@ -384,9 +638,9 @@ function populateModelSettings(payload) {
   timeoutInput.value = String(current.timeout_seconds ?? 90);
   retriesInput.value = String(current.max_retries ?? 1);
   settingsFileName.textContent = current.settings_file || "openkitty-light-settings.local.yaml";
-  const preset = payload.presets.find((item) => item.id === current.provider);
+  const preset = settingsData.presets.find((item) => item.id === selectedProvider);
   currentModelLabel.textContent = current.demo
-    ? providerLabel(payload.presets.find((item) => item.id === "demo") || { id: "demo", name: "Demo" })
+    ? providerLabel(settingsData.presets.find((item) => item.id === "demo") || { id: "demo", name: "Demo" })
     : `${preset ? providerLabel(preset) : current.provider} · ${current.model_name}`;
   updateProviderFields(false);
   applyLocale();
@@ -511,7 +765,7 @@ async function streamChat(message, target) {
         saveSessionID();
       }
       if (event.type === "trace") updateTrace(event.trace);
-      if (event.type === "reply") target.body.textContent = event.reply;
+      if (event.type === "reply") renderAssistantContent(target.body, event.reply);
       if (event.type === "error") throw new Error(event.error);
     }
     if (done) break;
@@ -561,7 +815,8 @@ languageToggle.addEventListener("click", () => {
   locale = locale === "zh" ? "en" : "zh";
   localStorage.setItem("openkitty-light-locale", locale);
   applyLocale();
-  input.focus();
+  if (activeView === "chat") input.focus();
+  else capabilitiesTab.focus();
 });
 
 async function startNewConversation(resetRemote = true) {
@@ -600,7 +855,21 @@ async function restoreSession() {
   }
 }
 
-newChatButton.addEventListener("click", () => startNewConversation(true));
+newChatButton.addEventListener("click", () => {
+  setActiveView("chat");
+  startNewConversation(true);
+});
+
+chatTab.addEventListener("click", () => setActiveView("chat"));
+capabilitiesTab.addEventListener("click", () => setActiveView("capabilities"));
+[chatTab, capabilitiesTab].forEach((tab) => {
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const targetView = event.key === "ArrowLeft" || event.key === "Home" ? "chat" : "capabilities";
+    setActiveView(targetView, true);
+  });
+});
 
 settingsButton.addEventListener("click", openModelSettings);
 settingsCloseButton.addEventListener("click", closeModelSettings);
@@ -639,16 +908,32 @@ async function refreshHealth() {
   try {
     const health = await requestJSON("/api/health");
     online = true;
+    runtimeModel = health.model || "";
+    capabilitiesState = {
+      status: "ready",
+      tools: normalizeCapabilityNames(health.tools),
+      skills: normalizeCapabilityNames(health.skills),
+      model: runtimeModel,
+    };
     connectionLabel = `${health.mode} · ${health.model}`;
     connection.classList.remove("offline");
     connection.title = connectionLabel;
+    document.querySelectorAll('.author[data-role="assistant"]').forEach((item) => {
+      item.textContent = assistantLabel();
+    });
+    renderCapabilities();
   } catch (_) {
     online = false;
+    if (capabilitiesState.status !== "ready") capabilitiesState = { status: "error", tools: [], skills: [], model: "" };
     connection.classList.add("offline");
     connection.title = text("offline");
+    renderCapabilities();
   }
 }
 
 applyLocale();
+setActiveView("chat");
 refreshHealth();
-restoreSession().finally(() => input.focus());
+restoreSession().finally(() => {
+  if (activeView === "chat") input.focus();
+});

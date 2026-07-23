@@ -12,6 +12,7 @@ import (
 type Agent struct {
 	modelMu            sync.RWMutex
 	model              Model
+	modelName          string
 	tools              *Registry
 	sessions           *sessionStore
 	systemPrompt       string
@@ -23,6 +24,7 @@ type Agent struct {
 
 type Options struct {
 	SystemPrompt       string
+	ModelName          string
 	Skills             []string
 	MaxSteps           int
 	MaxHistory         int
@@ -48,6 +50,7 @@ func New(model Model, tools *Registry, options Options) *Agent {
 	}
 	return &Agent{
 		model:              model,
+		modelName:          strings.TrimSpace(options.ModelName),
 		tools:              tools,
 		sessions:           newSessionStore(options.SessionDir, options.MaxHistory),
 		systemPrompt:       options.SystemPrompt,
@@ -81,7 +84,7 @@ func (a *Agent) Reset(sessionID string) error {
 // SetModel switches future turns to a new model and clears existing sessions so
 // conversation history from one provider is never continued by another.
 // Turns already in progress keep the model snapshot they started with.
-func (a *Agent) SetModel(model Model) error {
+func (a *Agent) SetModel(model Model, modelName ...string) error {
 	if model == nil {
 		return errors.New("model is not configured")
 	}
@@ -91,6 +94,9 @@ func (a *Agent) SetModel(model Model) error {
 		return fmt.Errorf("clear sessions before model switch: %w", err)
 	}
 	a.model = model
+	if len(modelName) > 0 {
+		a.modelName = strings.TrimSpace(modelName[0])
+	}
 	return nil
 }
 
@@ -188,6 +194,13 @@ const finalizationInstruction = "本轮工具调用次数已用完。请根据�
 
 func (a *Agent) requestMessages(working []Message, final bool) []Message {
 	systemPrompt := a.systemPrompt
+	if a.modelName != "" {
+		systemPrompt += "\n\nRuntime identity metadata:\n" +
+			"- Application: OpenKitty Light\n" +
+			fmt.Sprintf("- Configured underlying model: %q\n", a.modelName) +
+			"When asked about identity, distinguish the application name from the configured underlying model. " +
+			"Repeat the configured model name exactly as written above; do not shorten, rename, or infer it."
+	}
 	if final {
 		systemPrompt += "\n" + finalizationInstruction
 	}

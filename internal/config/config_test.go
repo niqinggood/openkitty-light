@@ -134,7 +134,15 @@ model:
 }
 
 func TestRepositoryConfigLoads(t *testing.T) {
-	path := filepath.Join("..", "..", DefaultPath)
+	repositoryPath := filepath.Join("..", "..", DefaultPath)
+	contents, err := os.ReadFile(repositoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), DefaultPath)
+	if err := os.WriteFile(path, contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)

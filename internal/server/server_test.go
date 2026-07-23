@@ -15,6 +15,7 @@ import (
 	appconfig "github.com/niqinggood/openkitty-light/internal/config"
 	"github.com/niqinggood/openkitty-light/internal/modelsettings"
 	"github.com/niqinggood/openkitty-light/internal/provider"
+	toolkit "github.com/niqinggood/openkitty-light/internal/tools"
 )
 
 func TestWebUIContainsBilingualControls(t *testing.T) {
@@ -27,7 +28,20 @@ func TestWebUIContainsBilingualControls(t *testing.T) {
 		t.Fatalf("status = %d", response.Code)
 	}
 	body := response.Body.String()
-	for _, wanted := range []string{"language-toggle", `data-i18n="newChat"`, "settings-button", "model-settings-dialog", "OpenKitty Light"} {
+	for _, wanted := range []string{
+		"language-toggle",
+		`data-i18n="newChat"`,
+		"settings-button",
+		"model-settings-dialog",
+		`id="chat-tab"`,
+		`id="capabilities-tab"`,
+		`id="tools-grid"`,
+		`id="skills-grid"`,
+		`<option value="demo">`,
+		`<option value="custom">`,
+		`data-i18n="providerHint"`,
+		"OpenKitty Light",
+	} {
 		if !strings.Contains(body, wanted) {
 			t.Fatalf("index is missing %q", wanted)
 		}
@@ -43,8 +57,19 @@ func TestWebUIRestoresStoredSession(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d", response.Code)
 	}
+	if got := response.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("Cache-Control = %q, want no-cache", got)
+	}
 	body := response.Body.String()
-	for _, wanted := range []string{"openkitty-light-session-id", "/api/session?session_id=", "restoreSession()"} {
+	for _, wanted := range []string{
+		"openkitty-light-session-id",
+		"/api/session?session_id=",
+		"restoreSession()",
+		"renderAssistantContent",
+		"renderCapabilities",
+		"health.tools",
+		"health.skills",
+	} {
 		if !strings.Contains(body, wanted) {
 			t.Fatalf("app.js is missing %q", wanted)
 		}
@@ -69,6 +94,9 @@ func TestModelSettingsAPINeverReturnsAPIKey(t *testing.T) {
 	}
 	if !strings.Contains(body, `"has_api_key":true`) {
 		t.Fatalf("model settings response omitted key presence: %s", body)
+	}
+	if !strings.Contains(body, `"id":"custom"`) {
+		t.Fatalf("model settings response omitted custom preset: %s", body)
 	}
 }
 
@@ -166,7 +194,7 @@ func TestSessionHistoryValidatesSessionID(t *testing.T) {
 }
 
 func TestHealthReturnsSafeAgentStatus(t *testing.T) {
-	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(), agent.Options{MaxSteps: 3, Skills: []string{"daily-assistant"}})
+	runner := agent.New(provider.DemoModel{}, agent.NewRegistry(toolkit.NewCalculator()), agent.Options{MaxSteps: 3, Skills: []string{"daily-assistant"}})
 	request := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	response := httptest.NewRecorder()
 	New(runner, Config{Mode: "demo", ModelName: "demo"}).Handler().ServeHTTP(response, request)
@@ -176,12 +204,14 @@ func TestHealthReturnsSafeAgentStatus(t *testing.T) {
 	}
 	var payload struct {
 		Agent  agent.RuntimeStatus `json:"agent"`
+		Tools  []string            `json:"tools"`
 		Skills []string            `json:"skills"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.Agent.MaxSteps != 3 || payload.Agent.Sessions != 0 || len(payload.Agent.Skills) != 1 || len(payload.Skills) != 1 {
+	if response.Header().Get("Cache-Control") != "no-store" || payload.Agent.MaxSteps != 3 || payload.Agent.Sessions != 0 ||
+		len(payload.Agent.Skills) != 1 || len(payload.Tools) != 1 || payload.Tools[0] != "calculator" || len(payload.Skills) != 1 {
 		t.Fatalf("unexpected health payload: %#v", payload)
 	}
 }

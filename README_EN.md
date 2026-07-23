@@ -49,6 +49,7 @@ The project is currently around 3,000 lines of Go. The default demo mode needs n
 | One built-in skill | `daily-assistant` demonstrates summarizing, translating, polishing, action-item extraction, and short planning |
 | Chinese and English | The Web UI switches languages; Demo and real models follow the user's language |
 | Observable execution | Web and CLI expose input, model, tool, and reply trace events |
+| Capability teaching view | The Web **Kitty capabilities** tab reads and explains the current model, Tools, and Skills from the runtime |
 | Multiple entry points | Web, interactive CLI, one-shot CLI, JSON APIs, Feishu, and QQ |
 | Web model settings | Test and hot-switch common providers or a custom OpenAI-compatible endpoint in the browser |
 | Recoverable sessions | Each `session_id` has isolated bounded context; redacted JSONL restores it after a refresh or restart |
@@ -65,7 +66,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-The app tries to open your browser automatically. If `8090` is occupied, it tries `8091`, `8092`, and so on, then prints the final URL in the terminal. The browser remembers the current `session_id`, so recent messages return after a refresh or service restart. Once the page opens, try either language:
+The app tries to open your browser automatically. If `8090` is occupied, it tries `8091`, `8092`, and so on, then prints the final URL in the terminal. The browser remembers the current `session_id`, so recent messages return after a refresh or service restart. The **Kitty capabilities** tab shows the model, Tools, and Skills actually enabled by this runtime. Once the page opens, try either language:
 
 ```text
 What's the weather in Hangzhou?

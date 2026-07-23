@@ -122,7 +122,11 @@ func (c *Controller) Apply(ctx context.Context, input Input) (Settings, error) {
 		return Settings{}, err
 	}
 	if c.runner != nil {
-		if err := c.runner.SetModel(model); err != nil {
+		runtimeModelName := next.Model.ModelName
+		if next.Agent.Demo {
+			runtimeModelName = "demo"
+		}
+		if err := c.runner.SetModel(model, runtimeModelName); err != nil {
 			switchErr := fmt.Errorf("switch model: %w", err)
 			if rollbackErr := previousSettings.restore(c.settingsPath); rollbackErr != nil {
 				return Settings{}, errors.Join(switchErr, fmt.Errorf("restore previous model settings: %w", rollbackErr))

@@ -107,6 +107,7 @@ func main() {
 	}
 	runner := agent.New(model, registry, agent.Options{
 		SystemPrompt:       skillcatalog.AppendToPrompt(basePrompt, loadedSkills),
+		ModelName:          modelName,
 		Skills:             skillcatalog.Names(loadedSkills),
 		MaxSteps:           cfg.Agent.MaxSteps,
 		MaxHistory:         cfg.Agent.MemoryWindow,

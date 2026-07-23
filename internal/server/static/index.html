@@ -59,22 +59,79 @@
         </ol>
       </aside>
 
-      <main class="chat-panel">
-        <div id="messages" class="messages" aria-live="polite">
-          <div id="empty-state" class="empty-state">
-            <span class="empty-mark"><img src="/brand.png" alt=""></span>
-            <h1 data-i18n="emptyTitle">从一个问题开始</h1>
-            <p data-i18n="emptyDescription">试试天气、搜索、时间或精确计算。</p>
-          </div>
-        </div>
+      <main class="main-panel">
+        <nav class="content-tabs" role="tablist" data-i18n-aria="mainTabsLabel" aria-label="主页面">
+          <button id="chat-tab" class="content-tab active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-i18n="chatTab">对话</button>
+          <button id="capabilities-tab" class="content-tab" type="button" role="tab" aria-selected="false" aria-controls="capabilities-view" tabindex="-1" data-i18n="capabilitiesTab">Kitty 能力</button>
+        </nav>
 
-        <form id="composer" class="composer">
-          <label class="sr-only" for="message-input" data-i18n="inputLabel">输入消息</label>
-          <textarea id="message-input" rows="1" maxlength="4000" data-i18n-placeholder="placeholder" placeholder="问点什么，例如：杭州今天天气怎么样？" required></textarea>
-          <button id="send-button" class="send-button" type="submit" data-i18n-aria="send" aria-label="发送">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.2 18-4.1-7.7L2 9.2 21 3Z"/><path d="m9.7 13.3 4.6-4.6"/></svg>
-          </button>
-        </form>
+        <section id="chat-view" class="chat-panel" role="tabpanel" aria-labelledby="chat-tab">
+          <div id="messages" class="messages" aria-live="polite">
+            <div id="empty-state" class="empty-state">
+              <span class="empty-mark"><img src="/brand.png" alt=""></span>
+              <h1 data-i18n="emptyTitle">从一个问题开始</h1>
+              <p data-i18n="emptyDescription">试试天气、搜索、时间或精确计算。</p>
+            </div>
+          </div>
+
+          <form id="composer" class="composer">
+            <label class="sr-only" for="message-input" data-i18n="inputLabel">输入消息</label>
+            <textarea id="message-input" rows="1" maxlength="4000" data-i18n-placeholder="placeholder" placeholder="问点什么，例如：杭州今天天气怎么样？" required></textarea>
+            <button id="send-button" class="send-button" type="submit" data-i18n-aria="send" aria-label="发送">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.2 18-4.1-7.7L2 9.2 21 3Z"/><path d="m9.7 13.3 4.6-4.6"/></svg>
+            </button>
+          </form>
+        </section>
+
+        <section id="capabilities-view" class="capabilities-panel hidden" role="tabpanel" aria-labelledby="capabilities-tab">
+          <div class="capabilities-inner">
+            <div class="capabilities-hero">
+              <p class="capabilities-eyebrow" data-i18n="capabilitiesEyebrow">RUNTIME CAPABILITIES</p>
+              <h1 data-i18n="capabilitiesTitle">认识 Kitty 的能力</h1>
+              <p data-i18n="capabilitiesDescription">这里展示当前实例真正启用的工具与 Skill，帮助你理解 Agent 如何把模型、工具和工作流组合起来。</p>
+              <div class="capability-summary" aria-live="polite">
+                <span><strong id="tool-count">—</strong> <span data-i18n="toolsCountLabel">Tools</span></span>
+                <span><strong id="skill-count">—</strong> <span data-i18n="skillsCountLabel">Skills</span></span>
+                <span><span data-i18n="runtimeModelLabel">当前模型</span> <strong id="capabilities-model">—</strong></span>
+              </div>
+            </div>
+
+            <div class="capability-concepts">
+              <article>
+                <span class="concept-badge">TOOL</span>
+                <h2 data-i18n="toolsConceptTitle">Tool：可执行动作</h2>
+                <p data-i18n="toolsConceptDescription">模型按需传入结构化参数，由程序执行查询或计算，再把结果交还模型。</p>
+              </article>
+              <article>
+                <span class="concept-badge skill">SKILL</span>
+                <h2 data-i18n="skillsConceptTitle">Skill：可复用方法</h2>
+                <p data-i18n="skillsConceptDescription">Skill 为 Agent 提供领域知识、步骤和约束，指导模型如何完成一类任务。</p>
+              </article>
+            </div>
+
+            <section class="capability-section" aria-labelledby="tools-heading">
+              <div class="capability-section-heading">
+                <div>
+                  <p class="section-index">01</p>
+                  <h2 id="tools-heading" data-i18n="toolsHeading">已启用 Tools</h2>
+                </div>
+                <p data-i18n="toolsHeadingDescription">来自本机运行时，可由模型在对话中调用。</p>
+              </div>
+              <div id="tools-grid" class="capability-grid" aria-live="polite"></div>
+            </section>
+
+            <section class="capability-section" aria-labelledby="skills-heading">
+              <div class="capability-section-heading">
+                <div>
+                  <p class="section-index">02</p>
+                  <h2 id="skills-heading" data-i18n="skillsHeading">已启用 Skills</h2>
+                </div>
+                <p data-i18n="skillsHeadingDescription">加载到系统提示中的教学工作流与知识。</p>
+              </div>
+              <div id="skills-grid" class="capability-grid" aria-live="polite"></div>
+            </section>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -97,7 +154,11 @@
 
       <label class="field-group" for="provider-select">
         <span data-i18n="providerLabel">模型供应商</span>
-        <select id="provider-select" name="provider" required></select>
+        <select id="provider-select" name="provider" required>
+          <option value="demo">Demo（免密钥）</option>
+          <option value="custom">自定义模型 / OpenAI 兼容接口</option>
+        </select>
+        <small data-i18n="providerHint">选择“自定义模型”后，可填写任意兼容接口和模型名称。</small>
       </label>
 
       <fieldset id="provider-fields" class="provider-fields">

@@ -58,6 +58,7 @@ OpenKitty Light 是从 [SiCurrent OpenKitty](https://www.sicurrent.com/soft/) �
 | 🧩 一个内置 Skill | `daily-assistant` 展示总结、翻译、润色、待办提取和简单规划的提示词模块 |
 | 🌐 中英文 | Web 可一键切换，Demo 与真实模型按用户输入语言回答 |
 | 👀 可观察调度 | Web 和 CLI 展示输入、模型判断、工具执行、最终回复 |
+| 🧭 能力教学页 | Web 的“Kitty 能力”Tab 从运行时读取并讲解当前模型、Tools 与 Skills |
 | 💬 多种使用入口 | Web、交互式 CLI、单次 CLI、同步 JSON API、飞书/QQ |
 | 🔌 Web 模型配置 | 在浏览器中测试并热切换常用供应商或自定义 OpenAI-compatible 接口 |
 | 🧵 可恢复会话 | 每个 `session_id` 独立保存有限上下文；默认以脱敏 JSONL 落盘，刷新或重启后恢复 |
@@ -74,7 +75,7 @@ cd openkitty-light
 go run ./cmd/openkitty-light
 ```
 
-程序会尝试自动打开浏览器。如果 `8090` 已被占用，会依次尝试 `8091`、`8092`……并在终端打印最终网址。浏览器会记住当前 `session_id`，刷新页面或重启服务后仍能恢复最近对话。打开页面后试试：
+程序会尝试自动打开浏览器。如果 `8090` 已被占用，会依次尝试 `8091`、`8092`……并在终端打印最终网址。浏览器会记住当前 `session_id`，刷新页面或重启服务后仍能恢复最近对话。顶部“Kitty 能力”Tab 会直接展示本实例实际启用的模型、Tools 与 Skills。打开页面后试试：
 
 ```text
 杭州今天天气怎么样？

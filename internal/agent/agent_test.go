@@ -139,6 +139,34 @@ func TestSetModelSwitchesFutureTurnsAndClearsSessions(t *testing.T) {
 	}
 }
 
+func TestRuntimeModelIdentityIsIncludedAndUpdated(t *testing.T) {
+	var systemPrompts []string
+	model := modelFunc(func(_ context.Context, messages []Message, _ []ToolSpec) (ModelReply, error) {
+		systemPrompts = append(systemPrompts, messages[0].Content)
+		return ModelReply{Content: "ok"}, nil
+	})
+	runner := New(model, NewRegistry(), Options{ModelName: "MiniMax-M2.7"})
+
+	if _, err := runner.Run(context.Background(), "identity", "你是哪个模型", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(systemPrompts) != 1 || !strings.Contains(systemPrompts[0], "Application: OpenKitty Light") ||
+		!strings.Contains(systemPrompts[0], `Configured underlying model: "MiniMax-M2.7"`) ||
+		!strings.Contains(systemPrompts[0], "Repeat the configured model name exactly") {
+		t.Fatalf("runtime identity missing from system prompt: %q", systemPrompts)
+	}
+
+	if err := runner.SetModel(model, "custom-model-v2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.Run(context.Background(), "identity", "which model", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(systemPrompts) != 2 || !strings.Contains(systemPrompts[1], `Configured underlying model: "custom-model-v2"`) {
+		t.Fatalf("updated runtime identity missing from system prompt: %q", systemPrompts)
+	}
+}
+
 func countRole(messages []Message, role string) int {
 	count := 0
 	for _, message := range messages {
