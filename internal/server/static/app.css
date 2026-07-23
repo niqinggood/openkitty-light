@@ -17,7 +17,10 @@
 
 * { box-sizing: border-box; }
 
-html, body { height: 100%; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
 
 body {
   margin: 0;
@@ -31,9 +34,17 @@ button, textarea, input, select { font: inherit; }
 
 button { color: inherit; }
 
-.app-shell { min-height: 100%; }
+.app-shell {
+  height: 100%;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
 .topbar {
+  flex: 0 0 var(--header-height);
   height: var(--header-height);
   display: flex;
   align-items: center;
@@ -154,9 +165,12 @@ button { color: inherit; }
 .wifi-icon circle { fill-opacity: 1; stroke: none; }
 
 .workspace {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: 366px minmax(0, 1fr);
-  height: calc(100vh - var(--header-height));
+  height: auto;
+  overflow: hidden;
 }
 
 .workspace.capabilities-active { grid-template-columns: minmax(0, 1fr); }
@@ -164,6 +178,7 @@ button { color: inherit; }
 
 .trace-panel {
   min-width: 0;
+  min-height: 0;
   padding: 31px 38px;
   overflow-y: auto;
   background: var(--rail);
@@ -280,6 +295,7 @@ button { color: inherit; }
 .main-panel {
   position: relative;
   min-width: 0;
+  min-height: 0;
   height: 100%;
   overflow: hidden;
   background: #fff;
@@ -287,17 +303,23 @@ button { color: inherit; }
 
 .chat-panel {
   min-width: 0;
+  min-height: 0;
   height: 100%;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
   background: #fff;
 }
 
 .messages {
+  min-height: 0;
   width: min(calc(100% - 80px), 1118px);
   margin: 0 auto;
   padding: 46px 0 32px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
   scroll-behavior: smooth;
 }
 
@@ -1051,7 +1073,7 @@ button { color: inherit; }
   .settings-button span { display: none; }
   .language-toggle { min-width: 40px; padding: 0 7px; }
   .wifi-icon { display: none; }
-  .workspace { display: block; height: calc(100vh - var(--header-height)); }
+  .workspace { display: block; height: auto; }
   .trace-panel { display: none; }
   .main-panel, .chat-panel { height: 100%; }
   .messages { width: 100%; padding: 28px 18px 22px; }

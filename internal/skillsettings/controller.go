@@ -248,7 +248,7 @@ func (c *Controller) Install(ctx context.Context, input InstallInput) (InstallRe
 
 	c.installMu.Lock()
 	defer c.installMu.Unlock()
-	if c.hasNameOrOrigin(input.Slug, input.Source, input.Owner) {
+	if c.hasOrigin(input.Source, input.Slug, input.Owner) {
 		return InstallResult{}, fmt.Errorf("%w: %s", ErrAlreadyInstalled, input.Slug)
 	}
 
@@ -258,8 +258,11 @@ func (c *Controller) Install(ctx context.Context, input InstallInput) (InstallRe
 	if err != nil {
 		return InstallResult{}, err
 	}
-	if definition.Name != input.Slug {
-		return InstallResult{}, fmt.Errorf("%w: SKILL.md name %q does not match source slug %q", ErrInvalidInput, definition.Name, input.Slug)
+	if c.hasOrigin(skillOrigin.Source, skillOrigin.Slug, skillOrigin.Owner) {
+		return InstallResult{}, fmt.Errorf("%w: %s", ErrAlreadyInstalled, input.Slug)
+	}
+	if c.hasName(definition.Name) {
+		return InstallResult{}, fmt.Errorf("%w: local skill name %s", ErrAlreadyInstalled, definition.Name)
 	}
 	if len([]rune(definition.Description)) > 2000 {
 		return InstallResult{}, fmt.Errorf("%w: skill description is too long", ErrInvalidInput)
@@ -397,8 +400,11 @@ func (c *Controller) fetchTencentSkill(ctx context.Context, input InstallInput) 
 			Handle string `json:"handle"`
 		} `json:"namespace"`
 		Skill struct {
-			SourceURL string `json:"sourceUrl"`
-			Upstream  string `json:"upstream_url"`
+			DisplayName string `json:"displayName"`
+			Summary     string `json:"summary"`
+			SummaryZH   string `json:"summary_zh"`
+			SourceURL   string `json:"sourceUrl"`
+			Upstream    string `json:"upstream_url"`
 		} `json:"skill"`
 		SecurityReports map[string]struct {
 			Status     string `json:"status"`
@@ -430,7 +436,12 @@ func (c *Controller) fetchTencentSkill(ctx context.Context, input InstallInput) 
 	if err != nil {
 		return skillcatalog.Definition{}, origin{}, err
 	}
-	definition, err := skillcatalog.Parse(content)
+	definition, err := parseRemoteSkill(content, input.Slug, firstNonEmpty(
+		detail.Skill.SummaryZH,
+		detail.Skill.Summary,
+		detail.Skill.DisplayName,
+		"Text-only guidance imported from Tencent SkillHub.",
+	))
 	if err != nil {
 		return skillcatalog.Definition{}, origin{}, fmt.Errorf("%w: invalid SKILL.md: %v", ErrInvalidInput, err)
 	}
@@ -452,6 +463,11 @@ func (c *Controller) fetchClawHubSkill(ctx context.Context, input InstallInput) 
 		Owner struct {
 			Handle string `json:"handle"`
 		} `json:"owner"`
+		Skill struct {
+			DisplayName string `json:"displayName"`
+			Summary     string `json:"summary"`
+			Description string `json:"description"`
+		} `json:"skill"`
 	}
 	if err := c.getJSON(ctx, detailURL+"?"+values.Encode(), &detail); err != nil {
 		return skillcatalog.Definition{}, origin{}, err
@@ -483,7 +499,12 @@ func (c *Controller) fetchClawHubSkill(ctx context.Context, input InstallInput) 
 	if err != nil {
 		return skillcatalog.Definition{}, origin{}, err
 	}
-	definition, err := skillcatalog.Parse(content)
+	definition, err := parseRemoteSkill(content, input.Slug, firstNonEmpty(
+		detail.Skill.Summary,
+		detail.Skill.Description,
+		detail.Skill.DisplayName,
+		"Text-only guidance imported from ClawHub.",
+	))
 	if err != nil {
 		return skillcatalog.Definition{}, origin{}, fmt.Errorf("%w: invalid SKILL.md: %v", ErrInvalidInput, err)
 	}
@@ -520,6 +541,41 @@ func (c *Controller) getSkillText(ctx context.Context, rawURL string) (string, e
 	return string(data), nil
 }
 
+// parseRemoteSkill accepts the normal SKILL.md frontmatter format and the
+// heading-first Markdown format still published by some registry entries. In
+// the legacy case, the already-validated source slug becomes the local name
+// and registry metadata supplies the description.
+func parseRemoteSkill(content, fallbackName, fallbackDescription string) (skillcatalog.Definition, error) {
+	normalized := strings.TrimPrefix(strings.ReplaceAll(content, "\r\n", "\n"), "\uFEFF")
+	definition, err := skillcatalog.Parse(normalized)
+	if err == nil {
+		return definition, nil
+	}
+	if strings.HasPrefix(normalized, "---\n") {
+		return skillcatalog.Definition{}, err
+	}
+	instructions := strings.TrimSpace(normalized)
+	if !strings.HasPrefix(instructions, "#") {
+		return skillcatalog.Definition{}, err
+	}
+	description := strings.TrimSpace(fallbackDescription)
+	if description == "" {
+		return skillcatalog.Definition{}, errors.New("legacy Markdown skill has no source description")
+	}
+	return skillcatalog.Definition{
+		Name: fallbackName, Description: description, Instructions: instructions,
+	}, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value = strings.TrimSpace(value); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func (c *Controller) get(ctx context.Context, rawURL string, limit int64, accept string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -553,7 +609,7 @@ func (c *Controller) get(ctx context.Context, rawURL string, limit int64, accept
 	return data, nil
 }
 
-func (c *Controller) hasNameOrOrigin(name, source, owner string) bool {
+func (c *Controller) hasName(name string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	for _, definition := range c.builtins {
@@ -562,7 +618,18 @@ func (c *Controller) hasNameOrOrigin(name, source, owner string) bool {
 		}
 	}
 	for _, record := range c.installed {
-		if record.Definition.Name == name || (record.Origin.Source == source && record.Origin.Slug == name && strings.EqualFold(record.Origin.Owner, owner)) {
+		if record.Definition.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Controller) hasOrigin(source, slug, owner string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, record := range c.installed {
+		if sameOrigin(record.Origin, source, slug, owner) {
 			return true
 		}
 	}
@@ -570,17 +637,19 @@ func (c *Controller) hasNameOrOrigin(name, source, owner string) bool {
 }
 
 func (c *Controller) matchesInstalled(result SearchResult) bool {
-	for _, definition := range c.builtins {
-		if definition.Name == result.Slug {
-			return true
-		}
-	}
 	for _, record := range c.installed {
-		if record.Definition.Name == result.Slug || (record.Origin.Source == result.Source && record.Origin.Slug == result.Slug && strings.EqualFold(record.Origin.Owner, result.Owner)) {
+		if sameOrigin(record.Origin, result.Source, result.Slug, result.Owner) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameOrigin(installed origin, source, slug, owner string) bool {
+	if installed.Source != source || installed.Slug != slug {
+		return false
+	}
+	return source != SourceClawHub || strings.EqualFold(installed.Owner, owner)
 }
 
 func loadInstalled(directory string) ([]installedRecord, error) {

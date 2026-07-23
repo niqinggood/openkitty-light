@@ -118,6 +118,130 @@ Keep facts, decisions, owners, and next steps separate.
 	}
 }
 
+func TestInstallAllowsSourceSlugToDifferFromSkillName(t *testing.T) {
+	const skillDocument = `---
+name: ppt-generator
+description: Turn a talk into a minimal HTML presentation.
+---
+
+# PPT Generator
+
+Create one focused idea per slide.
+`
+	var detailCalls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/skills":
+			fmt.Fprint(w, `{"code":0,"data":{"skills":[{"name":"ppt","slug":"ppt","description":"Generate slides","version":"1.0.0","namespace":{"handle":"teacher"}}]}}`)
+		case "/api/v1/skills/ppt":
+			detailCalls.Add(1)
+			fmt.Fprint(w, `{"latestVersion":{"version":"1.0.0"},"namespace":{"handle":"teacher"},"securityReports":{"scanner":{"status":"benign"}}}`)
+		case "/api/v1/skills/ppt/file":
+			w.Header().Set("Content-Type", "text/markdown")
+			fmt.Fprint(w, skillDocument)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
+	directory := filepath.Join(t.TempDir(), "skills")
+	builtins := []skillcatalog.Definition{{Name: "ppt", Description: "Builtin PPT helper", Instructions: "Keep slides concise."}}
+	controller, err := New(directory, "base", builtins, Options{
+		Client: upstream.Client(), TencentAPIBase: upstream.URL, ClawHubAPIBase: upstream.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed, err := controller.Install(context.Background(), InstallInput{
+		Source: SourceTencent, Slug: "ppt", Owner: "teacher", Version: "1.0.0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Skill.Name != "ppt-generator" || installed.Skill.Slug != "ppt" {
+		t.Fatalf("installed skill = %#v", installed.Skill)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "ppt-generator", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "ppt", "SKILL.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("source slug was incorrectly used as the local folder: %v", err)
+	}
+
+	results, err := controller.Search(context.Background(), SourceTencent, "ppt")
+	if err != nil || len(results) != 1 || !results[0].Installed {
+		t.Fatalf("installed search state = %#v, err=%v", results, err)
+	}
+	if _, err := controller.Install(context.Background(), InstallInput{
+		Source: SourceTencent, Slug: "ppt", Owner: "other-owner", Version: "1.0.0",
+	}); !errors.Is(err, ErrAlreadyInstalled) {
+		t.Fatalf("duplicate source error = %v", err)
+	}
+	if detailCalls.Load() != 1 {
+		t.Fatalf("duplicate source fetched details again: %d calls", detailCalls.Load())
+	}
+
+	reloaded, err := New(directory, "base", builtins, Options{
+		Client: upstream.Client(), TencentAPIBase: upstream.URL, ClawHubAPIBase: upstream.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(skillcatalog.Names(reloaded.Definitions()), ","); got != "ppt,ppt-generator" {
+		t.Fatalf("reloaded skills = %q", got)
+	}
+}
+
+func TestInstallAcceptsLegacyHeadingFirstMarkdown(t *testing.T) {
+	const skillDocument = "# Document Review\n\nCheck facts, logic, structure, and wording.\n"
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/skills/document-review":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"latestVersion":{"version":"1.0.1"},"namespace":{"handle":"teacher"},"skill":{"displayName":"Document Review","summary":"Review documents for factual and logical issues."},"securityReports":{"scanner":{"status":"benign"}}}`)
+		case "/api/v1/skills/document-review/file":
+			w.Header().Set("Content-Type", "text/markdown")
+			fmt.Fprint(w, skillDocument)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
+	directory := filepath.Join(t.TempDir(), "skills")
+	controller, err := New(directory, "base", nil, Options{
+		Client: upstream.Client(), TencentAPIBase: upstream.URL, ClawHubAPIBase: upstream.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed, err := controller.Install(context.Background(), InstallInput{
+		Source: SourceTencent, Slug: "document-review", Version: "1.0.1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Skill.Name != "document-review" || installed.Skill.Description != "Review documents for factual and logical issues." {
+		t.Fatalf("installed skill = %#v", installed.Skill)
+	}
+	persisted, err := os.ReadFile(filepath.Join(directory, "document-review", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(persisted), "name: document-review") || !strings.Contains(string(persisted), skillDocument) {
+		t.Fatalf("legacy skill was not normalized: %s", persisted)
+	}
+}
+
+func TestParseRemoteSkillRejectsNonMarkdownResponse(t *testing.T) {
+	_, err := parseRemoteSkill(`<a href="https://example.test/SKILL.md">Found</a>.`, "redirect", "Redirect")
+	if err == nil || !strings.Contains(err.Error(), "missing YAML frontmatter") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestClawHubRejectsSuspiciousSkillBeforeReadingFile(t *testing.T) {
 	var fileCalls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -161,16 +285,30 @@ func TestClawHubRejectsSuspiciousSkillBeforeReadingFile(t *testing.T) {
 }
 
 func TestInstallRejectsTraversalAndDuplicateBuiltin(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/skills/remote-daily":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"latestVersion":{"version":"1.0.0"},"securityReports":{"scanner":{"status":"benign"}}}`)
+		case "/api/v1/skills/remote-daily/file":
+			w.Header().Set("Content-Type", "text/markdown")
+			fmt.Fprint(w, "---\nname: daily-assistant\ndescription: Duplicate daily helper.\n---\n\nHelp again.")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
 	controller, err := New(filepath.Join(t.TempDir(), "skills"), "base", []skillcatalog.Definition{{
 		Name: "daily-assistant", Description: "Daily", Instructions: "Help.",
-	}})
+	}}, Options{Client: upstream.Client(), TencentAPIBase: upstream.URL, ClawHubAPIBase: upstream.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := controller.Install(context.Background(), InstallInput{Source: SourceTencent, Slug: "../escape"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("traversal error = %v", err)
 	}
-	if _, err := controller.Install(context.Background(), InstallInput{Source: SourceTencent, Slug: "daily-assistant"}); !errors.Is(err, ErrAlreadyInstalled) {
+	if _, err := controller.Install(context.Background(), InstallInput{Source: SourceTencent, Slug: "remote-daily"}); !errors.Is(err, ErrAlreadyInstalled) {
 		t.Fatalf("duplicate error = %v", err)
 	}
 }

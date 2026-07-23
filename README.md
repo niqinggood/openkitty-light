@@ -258,7 +258,7 @@ type Tool interface {
 
 [`daily-assistant`](skills/daily-assistant/SKILL.md) 是默认内置 Skill。它不执行外部操作，只告诉真实模型如何完成中英文翻译、总结、润色、会议记录整理、待办提取和短计划。内置 Skill 在启动时按 YAML 启用，并通过 `embed` 随单二进制打包。
 
-Web 的“Kitty 能力 → 安装 Skill”支持 [腾讯 SkillHub](https://skillhub.cn/) 与 [ClawHub](https://clawhub.ai/)。安装器只读取、校验并保存 `SKILL.md` 到 Git 忽略的 `.openkitty-light/skills/`，随后热加载提示词并开始新对话；它不会下载或执行包内脚本、二进制和依赖。第三方 Skill 仍属于不可信提示词，且只有依赖当前四个 Tools 的步骤才可能真正执行。这个边界让项目可以演示 Skill 发现与加载，而不引入通用远程代码执行。
+Web 的“Kitty 能力 → 安装 Skill”支持 [腾讯 SkillHub](https://skillhub.cn/) 与 [ClawHub](https://clawhub.ai/)。安装器只读取、校验并保存 `SKILL.md` 到 Git 忽略的 `.openkitty-light/skills/`，随后热加载提示词并开始新对话；来源 slug 与 `SKILL.md` 的实际名称可以不同，旧式无 frontmatter 的标题型 Markdown 也会安全补齐本地元数据。它不会下载或执行包内脚本、二进制和依赖。第三方 Skill 仍属于不可信提示词，且只有依赖当前四个 Tools 的步骤才可能真正执行。这个边界让项目可以演示 Skill 发现与加载，而不引入通用远程代码执行。
 
 工具错误不会直接让整轮崩溃，而会转换成结构化结果交给模型解释。搜索数据源可能受所在网络影响；Light 不内置网页爬虫、代理池或付费搜索服务。
 

@@ -150,7 +150,7 @@ Content-Type: application/json
 }
 ```
 
-ClawHub 允许不同作者使用相同 slug，因此从该来源安装时还要传搜索结果中的 `owner`。安装流程只请求来源详情、安全状态和 `SKILL.md`，校验 UTF-8、大小、frontmatter、名称与路径后写入 `.openkitty-light/skills/<name>/`；不会获取 ZIP、运行安装脚本或自动补依赖。成功返回 `201`，立即热加载 Skill，并清空已有会话以避免中途改变 system prompt。
+ClawHub 允许不同作者使用相同 slug，因此从该来源安装时还要传搜索结果中的 `owner`。来源 slug 只用于定位目录条目，本地目录与运行时名称以 `SKILL.md` 的 `name` 为准，两者允许不同。安装流程只请求来源详情、安全状态和 `SKILL.md`，校验 UTF-8、大小、frontmatter、名称与路径后写入 `.openkitty-light/skills/<name>/`；对于仍采用“Markdown 标题直接开头”的旧格式条目，会用已校验的来源 slug 与目录摘要补齐本地 frontmatter。它不会获取 ZIP、运行安装脚本或自动补依赖。成功返回 `201`，立即热加载 Skill，并清空已有会话以避免中途改变 system prompt。
 
 安装接口拒绝跨 Origin 浏览器请求。无效输入返回 `400`，重复名称返回 `409`，来源标记为可疑时返回 `422`，上游不可用返回 `502`。
 
