@@ -307,6 +307,16 @@ channels:
 - 通过 Issue 提交可复现的问题或文档改进；
 - 企业飞书/QQ 助手、私有知识库、审批流、多 Agent 或私有化部署，可使用“定制咨询”Issue 模板描述场景。
 
+### 微信交流
+
+欢迎添加 Patrick 或硅基涌动的微信，一起交流 OpenKitty Light、Go Agent、模型接入与实际落地。添加时请备注 **OpenKitty Light**。
+
+<p align="center">
+  <img src="patrick.jpg" height="360" alt="Patrick 微信二维码">
+  &nbsp;&nbsp;
+  <img src="sicurrent.jpg" height="360" alt="硅基涌动微信二维码">
+</p>
+
 请勿在公开 Issue 中粘贴 API Key、聊天记录或内部数据。
 
 ## 🛠️ 开发验证
